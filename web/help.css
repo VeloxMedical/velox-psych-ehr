@@ -1,0 +1,28 @@
+/* Help page layout. Shares colors and type with styles.css. */
+body.help{background:var(--page);display:block}
+.hh{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
+.hb{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);white-space:nowrap}
+.hb b{color:var(--brand);font-family:Poppins,Inter,sans-serif;letter-spacing:.06em}
+#hq{flex:1;max-width:520px;margin-left:auto}
+.hw{display:grid;grid-template-columns:270px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:20px}
+.toc{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 92px);overflow:auto;padding-right:6px}
+.toc h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:18px 0 6px}
+.toc h2:first-child{margin-top:0}
+.toc a{display:block;padding:5px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+.toc a.sub2{padding-left:24px;font-size:13px;color:var(--mute)}
+.toc a:hover{background:var(--panel)}
+.toc a.on{background:var(--brandbg);color:var(--brandink);font-weight:600}
+.hc{max-width:860px;line-height:1.6}
+.hc section{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px 24px;margin-bottom:14px;scroll-margin-top:80px}
+.hc section:target,.hc section.flash{outline:3px solid var(--brand);outline-offset:2px}
+.hc h1{font-size:26px;margin:0 0 10px}.hc h2{font-size:21px;margin:0 0 8px}.hc h3{font-size:17px;margin:14px 0 6px}
+.hc section>h3:first-child{margin-top:0}
+.hc li{margin:3px 0}.hc dt{font-weight:600;margin-top:10px}.hc dd{margin:2px 0 0 0}
+.hc table{width:100%;border-collapse:collapse;font-size:14px}.hc th,.hc td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.hc code{background:var(--panel);padding:1px 6px;border-radius:6px;font-size:.92em}
+.hc a{color:var(--brandink)}
+ol.check{list-style:none;padding-left:0}ol.check li{padding-left:28px;position:relative}ol.check li::before{content:"☐";position:absolute;left:4px}
+.hfoot{color:var(--mute);font-size:13px;text-align:center;margin:24px 0}
+mark{background:var(--warnbg);color:inherit;padding:0 2px;border-radius:3px}
+@media (max-width:860px){.hw{grid-template-columns:1fr}.toc{position:static;max-height:none;display:none}.hh{flex-wrap:wrap}.hh .hb span{display:none}#hq{order:3;max-width:none;flex-basis:100%}}
+@media print{.hh,.toc{display:none}.hw{display:block;padding:0}.hc{max-width:none}.hc section{border:0;padding:0 0 10px;break-inside:avoid-page}.hc section:target{outline:0}#admin{break-before:page}}

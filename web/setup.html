@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>First-time setup · Velox Psych EHR</title><link rel="stylesheet" href="/styles.css"><link rel="icon" type="image/png" href="/img/favicon.png"><script src="/setup.js" defer></script><script src="/env-banner.js" defer></script></head>
+<body><div class="center" style="max-width:560px"><div class="card">
+<img class="logo-full" src="/img/velox-logo-blue.jpg" alt="Velox Psychiatric">
+<h1>Create the administrator</h1>
+<div id="msg" class="msg hidden" role="alert"></div>
+<form id="f" class="col">
+  <p class="sub" style="margin:0">This page works once, while no administrator exists. Enter the setup token from the SETUP_TOKEN app setting.</p>
+  <label class="f">Setup token<input name="token" autocomplete="off" required></label>
+  <div class="fr" style="margin:0"><label class="f">Full name<input name="name" autocomplete="name" required></label><label class="f">Credentials<input name="cred" placeholder="MD, APRN, RN"></label></div>
+  <div class="fr" style="margin:0"><label class="f">Clinical role<select name="role"><option value="MD">Physician</option><option value="NP">Nurse practitioner</option><option value="RN">Registered nurse</option><option value="BILL">Billing</option></select></label>
+  <label class="f">Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. kokundaye" required></label></div>
+  <label class="f">Password (at least 12 characters)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+  <label class="f">Confirm password<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+  <button class="btn p" type="submit">Create administrator</button>
+</form><p class="sub" style="text-align:center;margin-top:14px"><a href="/help.html#admin-first-admin" target="_blank" rel="noopener">Setup help</a></p></div></div></body></html>

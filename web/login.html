@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Sign in · Velox Psych EHR</title><link rel="stylesheet" href="/styles.css"><link rel="icon" type="image/png" href="/img/favicon.png">
+<script src="/vendor/qrcode.js" defer></script><script src="/vendor/simplewebauthn-browser.js" defer></script><script src="/login.js" defer></script><script src="/env-banner.js" defer></script></head>
+<body><div class="center"><div class="card">
+<img class="logo-full" src="/img/velox-logo-blue.jpg" alt="Velox Psychiatric">
+<h1 id="title">Sign in</h1>
+<div id="msg" class="msg r hidden" role="alert"></div>
+
+<form id="fLogin" class="col" autocomplete="on">
+  <label class="f">Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+  <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="btn p" type="submit">Sign in</button>
+  <p class="sub" style="text-align:center;margin:0"><a href="#" id="forgotLink">Forgot your password?</a></p>
+  <p class="sub" id="setupLink" style="text-align:center;margin:0" hidden>First time here? <a href="/setup.html">Create the administrator account</a></p>
+</form>
+
+<form id="fMfa" class="col" hidden>
+  <div id="pkBox" class="col" hidden>
+    <button class="btn p" type="button" id="pkBtn">Use a passkey</button>
+    <p class="sub" style="margin:0;text-align:center">Face ID, fingerprint or your device PIN. Or enter a code below.</p>
+  </div>
+  <p style="margin:0">Enter the 6-digit code from your authenticator app.</p>
+  <label class="f">Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+  <button class="btn p" type="submit">Verify</button>
+</form>
+
+<form id="fSetup" class="col" hidden>
+  <p style="margin:0">Two-step verification protects patient information. Scan this code with Microsoft Authenticator, Google Authenticator or a similar app, then enter the 6-digit code it shows.</p>
+  <div id="qr" style="display:grid;place-items:center;background:#fff;border-radius:12px;padding:12px"></div>
+  <p class="sub" style="margin:0">Can't scan? Enter this key in the app: <b id="key" style="font-family:ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere"></b></p>
+  <label class="f">Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+  <button class="btn p" type="submit">Turn on and continue</button>
+</form>
+
+<form id="fForgot" class="col" hidden>
+  <p style="margin:0">Reset your password with your authenticator app (the one you use to sign in).</p>
+  <label class="f">Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+  <label class="f">6-digit code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+  <label class="f">New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+  <label class="f">Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+  <p class="sub" style="margin:0">At least 12 characters. A passphrase of a few words works well.</p>
+  <button class="btn p" type="submit">Reset password</button>
+  <p class="sub" style="text-align:center;margin:0">No longer have your authenticator app? Ask an administrator to reset your password. · <a href="#" id="backLink">Back to sign in</a></p>
+</form>
+
+<form id="fPw" class="col" hidden>
+  <p style="margin:0">Choose your own password. Use at least 12 characters; a short phrase works well.</p>
+  <label class="f">New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+  <label class="f">Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+  <button class="btn p" type="submit">Save password and sign in</button>
+</form>
+<p class="sub" style="text-align:center;margin-top:14px">Authorized Velox Medical Center staff only. Access is logged.<br><a id="helpLink" href="/help.html#signing-in" target="_blank" rel="noopener">Help signing in</a></p>
+</div></div></body></html>

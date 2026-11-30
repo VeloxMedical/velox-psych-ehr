@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Help · Velox Psych EHR</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/help.css"><link rel="icon" type="image/png" href="/img/favicon.png">
+<script src="/help.js" defer></script><script src="/env-banner.js" defer></script></head>
+<body class="help">
+<header class="hh">
+  <a class="hb" href="/"><img src="/img/velox-mark-blue.png" alt="" width="34" height="35"><span><b>VELOX</b> Psychiatric · Help</span></a>
+  <input id="hq" type="search" placeholder="Search help (e.g. safety plan, portal invite, ERA)" aria-label="Search help">
+  <a class="btn sm" href="/">Back to the EHR</a>
+  <button class="btn sm" id="hprint" type="button">Print guide</button>
+</header>
+<div class="hw">
+<nav class="toc" aria-label="Help contents">
+  <h2>User guide</h2>
+  <a href="#getting-started">Getting started</a>
+  <a href="#signing-in">Signing in</a>
+  <a href="#first-sign-in" class="sub2">First sign-in</a>
+  <a href="#authenticator" class="sub2">Authenticator app</a>
+  <a href="#passkeys" class="sub2">Passkeys (Face ID, fingerprint)</a>
+  <a href="#password" class="sub2">Passwords</a>
+  <a href="#signed-out" class="sub2">Automatic sign-out</a>
+  <a href="#roles">Roles: who can do what</a>
+  <a href="#dashboard">Dashboard</a>
+  <a href="#schedule">Schedule and check-in</a>
+  <a href="#patients">Patients and intake</a>
+  <a href="#chart">The patient chart</a>
+  <a href="#notes">Writing and signing notes</a>
+  <a href="#risk" class="sub2">Safety and risk</a>
+  <a href="#psynotes" class="sub2">Psychotherapy notes</a>
+  <a href="#telehealth" class="sub2">Telehealth and the AI scribe</a>
+  <a href="#scales">Rating scales and monitoring</a>
+  <a href="#plans">Treatment plans</a>
+  <a href="#forms">Intake and consent forms</a>
+  <a href="#meds">Medications and prescriptions</a>
+  <a href="#portal-staff">Patient portal (staff side)</a>
+  <a href="#inbox">Inbox</a>
+  <a href="#billing">Billing and Stedi</a>
+  <a href="#reports">Reports</a>
+  <h2>Administrator guide</h2>
+  <a href="#admin-users">Users and roles</a>
+  <a href="#admin-settings">Practice, portal and AI settings</a>
+  <a href="#admin-stedi">Clearinghouse settings</a>
+  <a href="#admin-demo">Demo data and go-live</a>
+  <a href="#audit-log">Audit log</a>
+</nav>
+
+<main class="hc" id="hc">
+<p id="hnone" class="msg y" hidden>No help sections match your search.</p>
+
+<section id="getting-started">
+<h1>Velox Psych EHR: user guide</h1>
+<p>Velox Psych EHR is the electronic health record for Velox Psychiatric and Mental Health Clinic. You use it to schedule and check in patients, write evaluations, medication-management and therapy notes, keep diagnoses, medications, rating scales and treatment plans, collect signed consents, run telehealth visits, and bill insurance through Stedi.</p>
+<h3>The screen</h3>
+<ul>
+<li><b>Blue bar at the top:</b> Dashboard, Schedule, Patients, Inbox, Billing, Reports and Admin (what you see depends on your role). <b>Account</b> holds your password, passkeys and video room link.</li>
+<li><b>In a chart</b>, the sections (Summary, Notes, Diagnoses, Medications, Assessments, Treatment plan, Labs, Consents, Patient portal, Billing) are listed on the left.</li>
+<li><b>Yellow banner “Demo data is loaded”:</b> the system holds fictional training patients (MRNs starting with DEMO-). Never enter real information into a demo patient.</li>
+</ul>
+<h3>Golden rules</h3>
+<ul>
+<li>Use only your own account. Everything you do is recorded under your name.</li>
+<li>Sign notes the same day. Signed notes cannot be changed; corrections go in an addendum.</li>
+<li>Never type urgent instructions in a portal message — call the patient.</li>
+<li>Lock your screen (Windows key + L) when you step away.</li>
+</ul>
+</section>
+
+<section id="signing-in">
+<h2>Signing in</h2>
+<p>Go to <b>https://pehr.veloxmedicalcenter.com</b>. Enter your username and password, then the 6-digit code from your authenticator app.</p>
+<p>The app works in current versions of Chrome, Edge and Safari on computers, tablets and phones.</p>
+</section>
+
+<section id="first-sign-in">
+<h3>Your first sign-in</h3>
+<p>An administrator gives you a username and a temporary password (four groups of four characters, such as <code>K7QM-W2XP-9RTD-HV4C</code>).</p>
+<ol>
+<li>Enter your username and the temporary password.</li>
+<li>Set up your authenticator app (next section).</li>
+<li>Choose your own password. You are then signed in.</li>
+</ol>
+<p>The temporary password stops working once you choose your own.</p>
+</section>
+
+<section id="authenticator">
+<h3>Setting up the authenticator app</h3>
+<p>Every user needs a second step at sign-in to protect patient information. Install a free authenticator app on your phone: <b>Microsoft Authenticator</b> or <b>Google Authenticator</b> both work.</p>
+<ol>
+<li>When the screen shows a QR code, open the app and choose <i>Add account</i> → <i>Other account</i> (or the + button).</li>
+<li>Scan the QR code. If you can't scan, choose to enter a key manually and type the key shown under the code.</li>
+<li>Type the 6-digit code the app shows and select <b>Turn on and continue</b>.</li>
+</ol>
+<p>At each later sign-in, open the app and enter the current code for <i>Velox Psych EHR</i>. Codes change every 30 seconds and each code works only once. If a code is rejected, wait for the next one.</p>
+<p><b>New or lost phone?</b> Ask an administrator to reset your authenticator. You will scan a new QR code at your next sign-in.</p>
+</section>
+
+<section id="password">
+<h3>Passwords</h3>
+<ul>
+<li>Use at least 12 characters. A short phrase of unrelated words is easy to remember and hard to guess, for example <i>copper falcon meadow 9</i>.</li>
+<li>Common passwords and passwords containing your name or username are refused.</li>
+<li>To change your password, select <b>Account</b> at the top right, then <b>Change password</b>. You will be signed out on other devices.</li>
+<li id="forgot-password"><b>Forgot your password?</b> On the sign-in page select <b>Forgot your password?</b>, enter your username, the 6-digit code from your authenticator app and a new password. You are signed out everywhere else, then sign in with the new password and a code as usual. If you no longer have your authenticator app, ask an administrator: they reset your password (you get a temporary one) and, if needed, your authenticator.</li>
+<li><b>Administrators</b> reset a user's password in Admin → Users → <b>Security…</b> → <b>Reset password</b>. The user gets a one-time temporary password and must choose their own at the next sign-in.</li>
+<li><b>Locked out?</b> After 5 wrong attempts the account locks for 15 minutes. Wait, or ask an administrator to unlock it.</li>
+</ul>
+</section>
+
+<section id="passkeys">
+<h3>Passkeys: sign in with Face ID or a fingerprint</h3>
+<p>A passkey replaces typing the 6-digit code. You still enter your username and password; then, instead of the code, select <b>Use a passkey</b> and confirm with Face ID, your fingerprint or your device PIN.</p>
+<ol>
+<li>Sign in as usual, then select <b>Account</b> → <b>Passkeys…</b>.</li>
+<li>Check the device name (for example <i>iPhone</i> or <i>Work laptop</i>) and select <b>Add a passkey on this device</b>. Your phone or computer asks you to confirm with Face ID, a fingerprint or its PIN.</li>
+<li>Next time you sign in on that device, select <b>Use a passkey</b> after your password.</li>
+</ol>
+<ul>
+<li>Add a passkey on each phone, tablet or computer you use. Passkeys marked <b>Synced</b> (saved in iCloud Keychain or Google Password Manager) also work on your other devices signed in to the same Apple or Google account.</li>
+<li>Your authenticator app keeps working as a backup, and it is still what you use to reset a forgotten password. Keep it.</li>
+<li>Passkeys only work on the Velox Psych EHR website itself, so a fake site can't use them. A passkey made on the staging site doesn't work on the live site.</li>
+<li>Remove a passkey from the same <b>Passkeys</b> screen, for example before giving a device away. If a phone is lost, ask an administrator to <b>Reset authenticator</b>: that removes your passkeys and authenticator, and you set up a new authenticator at your next sign-in.</li>
+</ul>
+</section>
+
+<section id="signed-out">
+<h3>Automatic sign-out</h3>
+<p>For patient privacy you are signed out after a period without activity (30 minutes unless your practice set a different time; Admin → Security shows the setting), and after 12 hours in any case. Note drafts save automatically as you work, so nothing is lost. Sign in again to pick up where you left off.</p>
+<p>You are also signed out at once if an administrator changes your role, resets your password or authenticator, or deactivates your account.</p>
+</section>
+
+
+<section id="roles">
+<h2>Roles: who can do what</h2>
+<div class="scroll"><table>
+<thead><tr><th>Role</th><th>What it can do</th></tr></thead>
+<tbody>
+<tr><td>Psychiatrist (MD/DO) and psychiatric NP</td><td>All clinical work: evaluations (90792), medication management, therapy and crisis notes, prescribing, medication consents. Can see billing.</td></tr>
+<tr><td>Therapist (LPC, LCSW, LMFT)</td><td>Therapy and crisis notes, 90791 intakes, private psychotherapy notes, rating scales, treatment plans. No prescribing or medication-management notes.</td></tr>
+<tr><td>Front desk</td><td>Scheduling, check-in, demographics, consents, portal invites and messages, eligibility, claims and payments. No clinical notes.</td></tr>
+<tr><td>Billing</td><td>Claims, ERAs, payments and signed notes (codes and diagnoses only). Never drafts or psychotherapy notes.</td></tr>
+<tr><td>Administrator</td><td>Added to any role: users, settings, clearinghouse, e-prescribing, demo data and the audit log.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="dashboard">
+<h2>Dashboard</h2>
+<p>Today’s schedule, unsigned notes, clinical alerts (patients flagged for risk, overdue medication monitoring, treatment plans due for review), online booking requests, open inbox items and the billing queue. Select a number to jump to the list behind it.</p>
+</section>
+
+<section id="schedule">
+<h2>Schedule and check-in</h2>
+<ul>
+<li><b>New appointment:</b> patient, date, time, visit type, clinician and mode (in person, video, audio only). A clash with another appointment asks you to confirm.</li>
+<li>Each appointment shows tags you can tap: <b>Verify eligibility</b>, <b>PHQ-9 due</b>, <b>AIMS due</b> and <b>forms due</b>. Front desk usually verifies eligibility and starts the intake packet at check-in.</li>
+<li><b>Online bookings</b> appear with a “Booked online” tag. When the portal is set to staff confirmation, they arrive as <i>Requested</i>: select <b>Confirm</b> or <b>Decline</b>.</li>
+<li>The clinician selects <b>Start note</b> on their own appointment; the note picks up the date, mode and type from the appointment and marks it <i>In session</i>. Signing the note completes the appointment.</li>
+<li><b>Change</b> reschedules, <b>No-show</b> and <b>Cancel</b> record the outcome.</li>
+</ul>
+</section>
+
+<section id="patients">
+<h2>Patients and intake</h2>
+<p><b>Patients</b> searches by name, MRN, phone or date of birth. <b>New patient intake</b> asks for demographics, payer and member ID, care team, allergies and current medications, then opens the intake packet (required consents) and the intake screenings (PHQ-9, GAD-7, C-SSRS, AUDIT-C). A possible duplicate (same name and date of birth) is flagged before a second chart is created.</p>
+<p>A new-patient request from the portal arrives in the Inbox; <b>Create patient</b> fills the form from the request.</p>
+</section>
+
+<section id="chart">
+<h2>The patient chart</h2>
+<ul>
+<li>The header shows age, DOB, MRN, payer, risk level, allergies and the <b>42 CFR Part 2</b> flag for records with substance use disorder treatment information (redisclosure requires the patient’s written consent).</li>
+<li><b>Summary:</b> missing forms, drug interaction warnings, problem list, medications, rating-scale trends with response and remission, monitoring due, recent notes and upcoming visits.</li>
+<li><b>Diagnoses:</b> add from the ICD-10 list, make primary, resolve. Diagnoses used in a signed note are added automatically.</li>
+<li><b>Edit demographics</b> changes contact, payer and care team, or makes the patient inactive. If someone else saved first you see a message and the chart reloads.</li>
+</ul>
+</section>
+
+<section id="notes">
+<h2>Writing and signing notes</h2>
+<p>Choose <b>+ Diagnostic eval</b>, <b>+ Med management</b>, <b>+ Therapy note</b> or <b>+ Crisis note</b> in the chart, or <b>Start note</b> on the schedule. Tap chips and buttons; every list has an <i>Other</i> choice that opens a box to type your own. Substance use rows have a details box.</p>
+<ul>
+<li>The draft saves automatically (“Saved” next to the date). Only the author can edit or sign a draft.</li>
+<li>The panel on the right shows the <b>billing preview</b> (CPT codes with telehealth modifiers, POS, charge), the <b>items still required</b> to sign, and the note text as it will be saved.</li>
+<li>Coding follows the documentation: therapy minutes from the session times (16–37 = 90832, 38–52 = 90834, 53+ = 90837), E/M level from the MDM you choose plus the psychotherapy add-on minutes, crisis codes from 30 minutes, and +90785 for interactive complexity.</li>
+<li><b>Sign and lock note</b> asks you to attest; the server checks everything again, saves the final text with a SHA-256 fingerprint, and creates the claim (or a self-pay charge).</li>
+<li>After signing, use <b>Add addendum</b> for corrections. Addenda are dated, signed and cannot be changed.</li>
+</ul>
+</section>
+
+<section id="risk">
+<h3>Safety and risk</h3>
+<ul>
+<li>Every note needs the suicidal and homicidal ideation screen and an overall risk level.</li>
+<li>When SI (active) or HI is documented, <b>Safety plan reviewed</b> is required before signing. Run a C-SSRS from the risk section.</li>
+<li>A PHQ-9 with item 9 above zero opens a C-SSRS at once. High risk on a signed note, a high-risk C-SSRS, or a positive item 9 from the portal creates a <b>High risk follow-up</b> task and updates the chart’s risk flag.</li>
+<li>An intake form answering “yes” to thoughts of harming self or others alerts the care team the same way.</li>
+</ul>
+</section>
+
+<section id="psynotes">
+<h3>Psychotherapy notes</h3>
+<p>The <i>Psychotherapy notes (private)</i> box at the end of a therapy note is kept apart from the medical record (HIPAA 45 CFR 164.501). Only you, the author, can read it. It is not part of the note text, is never shown to billing and is not released with the chart. Others only see that private notes exist.</p>
+</section>
+
+<section id="telehealth">
+<h3>Telehealth and the AI scribe</h3>
+<ul>
+<li>For video or audio visits, record the patient’s location right now, confirm the emergency contact and privacy, and make sure telehealth consent is on file (or record verbal consent today). Add your video room link once under <b>Account</b>; <b>Open video room</b> then appears in the note and <b>Launch video</b> on the schedule. Patients see a <b>Join video visit</b> button in the portal on the day.</li>
+<li>Therapy and crisis notes have a <b>session timer</b> that fills the start and end times.</li>
+<li><b>AI scribe:</b> tick that the patient agreed to AI-assisted note taking. Then select <b>Start listening</b> (if live transcription is set up) or paste a transcript, and select <b>Draft note from transcript</b>. The AI fills note fields only; it never fills suicide/homicide risk or diagnoses — those appear as suggestions for you to consider. Review every field and tick <b>I reviewed and edited the AI-drafted content</b> before signing. The transcript is deleted when you sign unless your practice keeps it.</li>
+</ul>
+</section>
+
+<section id="scales">
+<h2>Rating scales and monitoring</h2>
+<p><b>Assessments</b> administers PHQ-9, GAD-7, C-SSRS, AUDIT-C and AIMS. The server scores them; trends show on the Summary. Patients can complete PHQ-9 and GAD-7 in the portal (marked “portal”).</p>
+<p><b>Labs & monitoring</b> lists the tests due for the medication list (lithium level, BMP and TSH; valproate level, CBC and LFTs; antipsychotic weight, A1c, lipids and AIMS; clozapine ANC; stimulant BP/HR; urine drug screens for buprenorphine) and lets you record results.</p>
+</section>
+
+<section id="plans">
+<h2>Treatment plans</h2>
+<p>Create a plan with problems (from the diagnoses), measurable goals, objectives, interventions, frequency and target date. Record patient participation and signatures. <b>Mark reviewed</b> sets the next review 90 days out; plans due within two weeks appear on the dashboard.</p>
+</section>
+
+<section id="forms">
+<h2>Intake and consent forms</h2>
+<ul>
+<li><b>Consents & documents</b> lists every form, which ones are required for this patient (telehealth, controlled substances, Part 2, minors and medication consent are added automatically) and which are on file.</li>
+<li><b>Start intake packet</b> opens the missing forms one after another. The signer (patient, parent, conservator, guardian or legal representative) signs on the screen with a finger, stylus or mouse.</li>
+<li>If the patient signed on paper, tick <i>Signed on paper</i> in the form, or select <b>Paper on file</b> in the list. Keep the paper copy.</li>
+<li>Signing a form again supersedes the earlier copy. <b>Record revocation</b> (from <b>View</b>) ends a consent; note how the revocation was received.</li>
+<li>Signed forms cannot be changed. Medication consent is reviewed with the patient by the prescriber.</li>
+</ul>
+</section>
+
+<section id="meds">
+<h2>Medications and prescriptions</h2>
+<p>The <b>Medications</b> section keeps allergies (or “no known allergies”) and the medication list, records that you reviewed them with the patient, and shows interaction and allergy alerts. Prescribers write prescriptions in <b>DoseSpot</b> (e-prescribing, including controlled substances once EPCS is approved) or, for non-controlled drugs, as a <b>faxed prescription</b> through Fax.Plus. Texas requires a PMP check before prescribing opioids or benzodiazepines; record it on the prescription and tick <i>Texas PMP reviewed</i> in the medication-management note.</p>
+</section>
+
+<section id="portal-staff">
+<h2>Patient portal (staff side)</h2>
+<ul>
+<li>In the chart, <b>Patient portal → Invite to portal</b> shows an 8-character code (valid 14 days). Give it to the patient with the portal link; they activate with the code and their date of birth. The code is shown only once.</li>
+<li>Missing intake forms and due questionnaires appear in the patient’s portal automatically; completed items arrive in the chart and an Inbox task tells you when intake is finished.</li>
+<li>Portal messages arrive in the Inbox. <b>Reply</b> sends your answer to the portal. Reply within one to two business days; call for anything urgent.</li>
+<li>Insurance changes and card photos from the portal create an <i>Insurance update</i> task: verify eligibility again.</li>
+<li><b>Disable access</b> ends the patient’s portal sessions; <b>Unlock</b> clears a lockout after 5 wrong attempts. <b>Reset access</b> issues a new code (for a forgotten password).</li>
+</ul>
+</section>
+
+<section id="inbox">
+<h2>Inbox</h2>
+<p>High-risk follow-ups, refill requests, lab results, prior authorizations, portal messages, online bookings and cancellations, new-patient requests, insurance updates, and rejected or denied claims. Use the buttons on each item, then <b>Mark done</b>. <b>New task</b> adds your own.</p>
+</section>
+
+<section id="billing">
+<h2>Billing and Stedi</h2>
+<ul>
+<li><b>Eligibility:</b> <i>Verify eligibility</i> on the schedule or the chart’s Billing section asks the payer through Stedi for active coverage, mental health copay, coinsurance and deductible. <i>Verify eligibility for this day</i> checks the whole schedule.</li>
+<li><b>Claims</b> are created when a note is signed. <b>Submit</b> validates the claim (NPI, member ID, diagnosis, payer ID, enrollment, eligibility) and sends it; warnings ask you to confirm. <b>837P</b> shows exactly what is sent.</li>
+<li>The payer’s <b>277CA</b> acknowledgment marks the claim Accepted or Rejected. Rejected claims show the reason; fix the member ID or payer with <b>Fix &amp; resubmit</b>.</li>
+<li><b>835 ERAs</b> post payments automatically (or with <b>Post</b> when auto-post is off): allowed, paid and patient responsibility per claim, with adjustment codes (CO = write-off, PR = patient owes). Denials create an Inbox task. Patient responsibility goes to the patient’s ledger.</li>
+<li><b>Record payment</b> posts card, cash, check, HSA or write-off; <b>Ledger</b> shows every charge and payment.</li>
+<li>On staging and in training, payer responses are simulated (<b>Simulate payer responses</b>).</li>
+</ul>
+</section>
+
+<section id="reports">
+<h2>Reports</h2>
+<p>Signed visits by clinician, no-show rate, online bookings, charges and payments, CPT and payer mix, accounts receivable, and PHQ-9 response and remission for any date range. <b>Copy CSV</b> copies the visit counts.</p>
+</section>
+
+<section id="admin-users">
+<h2>Users and roles</h2>
+<p>Admin → Users → <b>Add user</b>: name, credentials, username, role, NPI, taxonomy, Texas license and video room link; tick Administrator if needed. The app shows a one-time temporary password. <b>Security…</b> resets a password or authenticator (lost phone) and unlocks accounts; changing a role or deactivating ends the user’s sessions.</p>
+</section>
+
+<section id="admin-settings">
+<h2>Practice, portal and AI settings</h2>
+<ul>
+<li><b>Practice:</b> legal name, DBA, address, phone and fax used on forms.</li>
+<li><b>Patient portal:</b> on/off, instant booking or staff confirmation, booking window, minimum notice, office hours, lunch, open days and the visit types patients may book.</li>
+<li><b>AI scribe:</b> drafting on/off and whether transcripts are kept after signing. The AI vendor and live transcription are set on the server (see the README); a BAA is required before real transcripts are sent.</li>
+</ul>
+</section>
+
+<section id="admin-stedi">
+<h2>Clearinghouse settings</h2>
+<p>Admin → Clearinghouse: billing provider, Type 2 NPI, EIN, taxonomy, address, auto-posting of ERAs, each payer’s Stedi payer ID with claims and ERA enrollment status, and the fee schedule. Give Stedi the webhook address shown there so acknowledgments and ERAs arrive automatically.</p>
+</section>
+
+<section id="admin-demo">
+<h2>Demo data and go-live</h2>
+<p>Demo data (six fictional patients, five demo staff) can be loaded only into an empty system. Before the first real patient, <b>Purge demo data for go-live</b> removes every demo patient, note, claim, form, message and demo user; demo data can never be loaded again.</p>
+</section>
+
+<section id="audit-log">
+<h2>Audit log</h2>
+<p>Every sign-in, chart and note open, change, signature, form, prescription, portal action, claim and setting is recorded with the user, time and IP address. Each entry is chained to the previous one with SHA-256; <b>Verify chain</b> recomputes the whole log. Filter by user, action or detail; select a patient name to open the chart.</p>
+</section>
+
+<p class="hfoot">Velox Psych EHR · Velox Psychiatric and Mental Health Clinic, 13625 Beechnut St, Suite C, Houston, TX 77083 · (832) 802-0033</p>
+</main>
+</div>
+</body></html>

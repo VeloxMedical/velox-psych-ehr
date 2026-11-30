@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "prefix": { "value": "veloxwound" },
+    "env": { "value": "prod" },
+    "appOrigin": { "value": "" },
+    "appSku": { "value": "P1v3" },
+    "dbSku": { "value": "Standard_D2ds_v5" },
+    "dbTier": { "value": "GeneralPurpose" },
+    "dbHighAvailability": { "value": false },
+    "dbGeoBackup": { "value": true },
+    "clinicTimeZone": { "value": "America/Chicago" }
+  }
+}

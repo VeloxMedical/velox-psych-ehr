@@ -1,0 +1,65 @@
+name: Deploy to staging
+# Every push to the staging branch: run the tests, build the image, deploy it to the STAGING app,
+# and wait until stg-pehr reports the new commit. This workflow cannot reach production:
+# its Azure login only works from the staging branch and is only allowed on the staging app
+# (plus pushing images). Production is released by a person with scripts/promote.sh.
+#
+# Repository variables (set by scripts/staging-setup.sh): AZURE_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP, ACR_NAME, STAGING_APP, STAGING_URL
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+concurrency: { group: deploy-staging, cancel-in-progress: false }
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/velox-psych
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push image
+        run: |
+          az acr login -n "${{ vars.ACR_NAME }}"
+          docker build --build-arg GIT_SHA=${{ github.sha }} -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:staging" .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:staging"
+      - name: Deploy to staging
+        run: |
+          az webapp config set -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "${{ vars.STAGING_APP }}" \
+            --linux-fx-version "DOCKER|$IMAGE:${{ github.sha }}" -o none
+          az webapp restart -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "${{ vars.STAGING_APP }}"
+      - name: Wait for staging to run this commit
+        run: |
+          for _ in $(seq 1 40); do
+            v=$(curl -fsS --max-time 10 "${{ vars.STAGING_URL }}/healthz" | jq -r .version || true)
+            if [ "$v" = "${{ github.sha }}" ]; then echo "Staging is running ${{ github.sha }}"; exit 0; fi
+            sleep 15
+          done
+          echo "Staging did not come up on ${{ github.sha }}"; exit 1
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Staging is running \`${GITHUB_SHA::7}\`"
+            echo "${{ vars.STAGING_URL }}"
+            echo
+            echo "To release this exact build to production, in Azure Cloud Shell:"
+            echo '```'
+            echo "./scripts/promote.sh ${GITHUB_SHA::7}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

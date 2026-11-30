@@ -1,0 +1,54 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:   # run by deploy-staging.yml before every staging deploy
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: velox, POSTGRES_PASSWORD: velox, POSTGRES_DB: velox_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U velox" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: psql postgres://velox:velox@localhost:5432/velox_test -c 'CREATE DATABASE velox_auth_test' -c 'CREATE DATABASE velox_staging_test' -c 'CREATE DATABASE velox_erx_test' -c 'CREATE DATABASE velox_fax_test'
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://velox:velox@localhost:5432/velox_test
+          TEST_AUTH_DATABASE_URL: postgres://velox:velox@localhost:5432/velox_auth_test
+          TEST_STAGING_DATABASE_URL: postgres://velox:velox@localhost:5432/velox_staging_test
+          TEST_ERX_DATABASE_URL: postgres://velox:velox@localhost:5432/velox_erx_test
+          TEST_FAX_DATABASE_URL: postgres://velox:velox@localhost:5432/velox_fax_test
+      - run: npm audit --omit=dev --audit-level=high
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep build --file infra/main.bicep --stdout > /dev/null
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t velox-psych:ci .
+      - name: The image starts and serves the app shell and shared rules
+        run: |
+          docker run --rm -w /app/api velox-psych:ci node --input-type=module -e "
+            const p = await import('../shared/psych.js');
+            if (p.cptFor({ type: 'THER', data: { start: '09:00', end: '09:55', stype: 'Individual' } })[0] !== '90837') throw new Error('coding rules');
+            const fs = await import('node:fs'); for (const f of ['dist/api/src/server.js', '../web/index.html', '../web/portal.html', '../web/vendor/speech-sdk.js']) if (!fs.existsSync(f)) throw new Error('missing ' + f);
+            console.log('ok');
+          "

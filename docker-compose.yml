@@ -1,0 +1,29 @@
+# Local development stack: PostgreSQL, Azurite (local Blob Storage) and the app in dev sign-in mode.
+# Usage: docker compose up --build   then open http://localhost:8080
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: velox, POSTGRES_PASSWORD: velox, POSTGRES_DB: velox }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U velox"], interval: 5s, retries: 10 }
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+    ports: ["10000:10000"]
+  app:
+    build: .
+    depends_on: { db: { condition: service_healthy }, azurite: { condition: service_started } }
+    ports: ["8080:8080"]
+    environment:
+      NODE_ENV: development
+      APP_ORIGIN: http://localhost:8080
+      DATABASE_URL: postgres://velox:velox@db:5432/velox
+      SESSION_KEY: ${SESSION_KEY:?Set SESSION_KEY - see README}
+      AUTH_MODE: dev
+      STORAGE_DRIVER: azure
+      STEDI_MODE: simulate
+      AI_PROVIDER: simulate
+      STORAGE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+volumes:
+  pgdata:

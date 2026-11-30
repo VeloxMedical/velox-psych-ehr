@@ -1,0 +1,282 @@
+/**
+ * Psychiatric workflows against a real PostgreSQL database: demo data, role-filtered charts, notes and signing,
+ * psychotherapy-note privacy, assessments, forms, scheduling, Stedi (simulated) eligibility → claim → 277CA → 835,
+ * the patient portal, the AI scribe stand-in, the webhook guard and the go-live purge.
+ * Set TEST_DATABASE_URL to an EMPTY database. Skipped otherwise. All data is fictional.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { randomBytes } from 'node:crypto';
+
+const url = process.env.TEST_DATABASE_URL;
+const d = url ? describe : describe.skip;
+const ADMIN = '00000000-0000-4000-8000-0000000000a1';
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+d('psychiatric EHR workflows', () => {
+  let app: any, pool: any, D: any, ip = 1;
+  const client = () => {
+    let cookies: Record<string, string> = {}; const addr = `10.1.0.${ip++}`;
+    const fn = async (method: string, path: string, body?: any, headers: Record<string, string> = {}) => {
+      const r = await app.inject({ method, url: path, remoteAddress: addr, headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; '), 'x-requested-with': 'velox', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, payload: body === undefined ? undefined : JSON.stringify(body) });
+      for (const sc of ([] as string[]).concat((r.headers['set-cookie'] as any) ?? [])) { const [kv] = sc.split(';'); const i = kv.indexOf('='); cookies[kv.slice(0, i)] = kv.slice(i + 1); }
+      return { status: r.statusCode, body: r.headers['content-type']?.includes('json') ? r.json() : r.body };
+    };
+    return fn;
+  };
+  const as = async (uid: string) => { const c = client(); expect((await c('POST', '/auth/dev-login', { id: uid })).status).toBe(200); return c; };
+  let admin: any, md: any, ther: any, front: any, bill: any, np: any, pid: Record<string, string> = {};
+
+  beforeAll(async () => {
+    Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: url, SESSION_KEY: randomBytes(32).toString('base64'), AUTH_MODE: 'dev', STORAGE_DRIVER: 'local', LOCAL_FILE_DIR: '/tmp/pehr-test-files', LOG_LEVEL: 'warn', STEDI_MODE: 'simulate', STEDI_WEBHOOK_SECRET: 'webhook-secret-for-tests-000000', AI_PROVIDER: 'simulate', APP_ORIGIN: 'http://localhost' });
+    pool = (await import('../src/db.js')).pool;
+    await (await import('../src/migrate.js')).migrate(() => {});
+    await pool.query(`INSERT INTO users(id,name,cred,role,is_admin) VALUES ($1,'Test Admin','MD','MD',true) ON CONFLICT DO NOTHING`, [ADMIN]);
+    D = (await import('../src/demo.js')).DEMO_IDS;
+    app = await (await import('../src/server.js')).build();
+    admin = await as(ADMIN);
+    const r = await admin('POST', '/api/admin/demo/load');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.patients).toBe(6);
+    [md, ther, front, bill, np] = await Promise.all([as(D.md), as(D.ther), as(D.front), as(D.bill), as(D.np)]);
+    for (const p of (await md('GET', '/api/patients')).body) pid[p.first] = p.id;
+  });
+  afterAll(async () => { await app?.close(); await pool?.end(); });
+
+  it('boots the client and the dashboard', async () => {
+    const me = await md('GET', '/api/me');
+    expect(me.body.user.role).toBe('MD');
+    expect(me.body.stedi.mode).toBe('simulate');
+    const dash = await md('GET', '/api/dashboard');
+    expect(dash.body.appts.length).toBeGreaterThanOrEqual(6);
+    expect(dash.body.counts.tasks).toBeGreaterThan(0);
+  });
+
+  it('filters the chart by role', async () => {
+    const full = (await md('GET', `/api/patients/${pid.Keisha}`)).body;
+    expect(full.notes.some((n: any) => n.status === 'draft')).toBe(true);
+    expect(full.assess.length).toBeGreaterThan(0);
+    const b = (await bill('GET', `/api/patients/${pid.Keisha}`)).body;
+    expect(b.notes.every((n: any) => n.status === 'signed')).toBe(true);
+    expect(b.notes[0].data.mse_mood).toBeUndefined();
+    expect(b.assess).toEqual([]);
+    const f = (await front('GET', `/api/patients/${pid.Keisha}`)).body;
+    expect(f.notes).toEqual([]);
+    expect(f.claims.length).toBeGreaterThan(0);
+    expect((await bill('PUT', `/api/patients/${pid.Keisha}`, {})).status).toBe(403);
+  });
+
+  it('writes, validates and signs a therapy note; keeps the psychotherapy note private', async () => {
+    const appts = (await ther('GET', '/api/schedule')).body;
+    const a = appts.find((x: any) => x.pid === pid.Maria);
+    const n = (await ther('POST', `/api/patients/${pid.Maria}/notes`, { type: 'THER', apptId: a.id })).body;
+    expect(n.data.mode).toBe('Telehealth — video');
+    let s = await ther('POST', `/api/notes/${n.id}/sign`, { version: n.version, attest: true });
+    expect(s.status).toBe(422);
+    expect(s.body.issues.join(' ')).toMatch(/Mental status/);
+    const data = { ...n.data, stype: 'Individual', start: '09:00', end: '09:56', tele_loc: 'Home', focus: ['Depression'], modality: ['CBT'], progress: 'Some progress',
+      mse_app: 'Casually dressed', mse_mood: 'Depressed', mse_orient: 'Alert and oriented x4', risk_si: 'Denies', risk_hi: 'Denies', risk_level: 'Low', bogus: 'dropped' };
+    const saved = await ther('PUT', `/api/notes/${n.id}`, { version: n.version, data, psynote: 'Private process notes — transference themes.' });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.data.bogus).toBeUndefined();
+    expect(saved.body.cpt).toEqual(['90837']);
+    expect(saved.body.issues).toEqual([]);
+    // Someone else cannot edit the draft or read the psychotherapy note.
+    expect((await md('PUT', `/api/notes/${n.id}`, { version: saved.body.version, data })).status).toBe(403);
+    expect((await md('GET', `/api/notes/${n.id}`)).body.psy).toEqual({ mine: false, exists: true });
+    s = await ther('POST', `/api/notes/${n.id}/sign`, { version: saved.body.version, attest: true });
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
+    expect(s.body.status).toBe('signed');
+    expect(s.body.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(s.body.text).not.toContain('transference');
+    expect(s.body.psy).toEqual({ mine: true, text: 'Private process notes — transference themes.' });
+    // Locked: no edits, addenda only; DB trigger also blocks direct updates.
+    expect((await ther('PUT', `/api/notes/${n.id}`, { version: s.body.version, data })).status).toBe(409);
+    expect((await ther('POST', `/api/notes/${n.id}/addenda`, { text: 'Patient called after session; no safety concerns.' })).status).toBe(200);
+    await expect(pool.query("UPDATE notes SET note_text='x' WHERE id=$1", [n.id])).rejects.toThrow(/locked/);
+    const cl = (await bill('GET', `/api/billing/claims?pid=${pid.Maria}&status=All`)).body.find((x: any) => x.noteId === n.id);
+    expect(cl.status).toBe('Ready');
+    expect(cl.pos).toBe('10'); expect(cl.mod).toBe('95');
+    expect(cl.charge).toBe(180);
+  });
+
+  it('requires a safety plan when SI is present and flags high risk', async () => {
+    const n = (await md('POST', `/api/patients/${pid.Darnell}/notes`, { type: 'MED' })).body;
+    const data = { ...n.data, mode: 'In person', mdm: 'Moderate', mse_app: 'Casually dressed', mse_mood: 'Depressed', mse_orient: 'Alert and oriented x4', risk_si: 'Active, without plan', risk_hi: 'Denies', risk_level: 'High' };
+    const sv = await md('PUT', `/api/notes/${n.id}`, { version: n.version, data });
+    expect(sv.body.issues.join(' ')).toMatch(/Safety plan/);
+    const sv2 = await md('PUT', `/api/notes/${n.id}`, { version: sv.body.version, data: { ...data, risk_sp: true, risk_988: true } });
+    expect(sv2.body.issues).toEqual([]);
+    expect((await md('POST', `/api/notes/${n.id}/sign`, { version: sv2.body.version, attest: true })).status).toBe(200);
+    const chart = (await md('GET', `/api/patients/${pid.Darnell}`)).body;
+    expect(chart.patient.risk).toBe('High');
+    expect((await md('GET', '/api/tasks')).body.some((t: any) => t.pid === pid.Darnell && t.type === 'High risk follow-up')).toBe(true);
+  });
+
+  it('blocks therapists from medication notes and enforces the PMP check', async () => {
+    expect((await ther('POST', `/api/patients/${pid.Maria}/notes`, { type: 'MED' })).status).toBe(403);
+    const n = (await np('POST', `/api/patients/${pid.Keisha}/notes`, { type: 'MED' })).body;
+    const sv = await np('PUT', `/api/notes/${n.id}`, { version: n.version, data: { ...n.data, mode: 'In person', mdm: 'Low' } });
+    expect(sv.body.issues.join(' ')).toMatch(/Texas PMP/);
+  });
+
+  it('scores assessments on the server and opens a task for PHQ-9 item 9', async () => {
+    const r = await md('POST', `/api/patients/${pid.Thomas}/assessments`, { type: 'PHQ9', answers: [2, 2, 2, 2, 1, 1, 1, 1, 1] });
+    expect(r.body.score).toBe(13); expect(r.body.band).toBe('Moderate');
+    expect(r.body.flag).toMatch(/C-SSRS/);
+    expect((await md('POST', `/api/patients/${pid.Thomas}/assessments`, { type: 'PHQ9', answers: [9, 0] })).status).toBe(400);
+    expect((await front('POST', `/api/patients/${pid.Thomas}/assessments`, { type: 'GAD7', answers: [0, 0, 0, 0, 0, 0, 0] })).status).toBe(403);
+  });
+
+  it('signs and supersedes consent forms; signed forms are immutable', async () => {
+    const tele = { emergency: 'x' };
+    const miss = await front('POST', `/api/patients/${pid.Priya}/forms`, { form: 'tele', data: tele, signer: { type: 'Patient', name: '', rel: '' } });
+    expect(miss.status).toBe(422);
+    const fdef = (await import('../../shared/psych.js')).formRef('tele') as any;
+    const data: any = {};
+    for (const s of fdef.secs) for (const f of s.f) { if (f.t === 'ack') data[f.k] = true; else if (f.t === 'sel') data[f.k] = (typeof f.o === 'function' ? f.o({}, {}) : f.o)[0]; else if (f.t === 'yn') data[f.k] = 'Yes'; else if (f.t === 'multi') data[f.k] = [f.o[0]]; else if (f.t !== 'p') data[f.k] = f.t === 'date' ? '2026-01-01' : 'Test'; }
+    const ok = await front('POST', `/api/patients/${pid.Priya}/forms`, { form: 'tele', data, signer: { type: 'Patient', name: 'Priya Natarajan', rel: '' }, sig: SIG });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const again = await front('POST', `/api/patients/${pid.Priya}/forms`, { form: 'tele', data, signer: { type: 'Patient', name: 'Priya Natarajan', rel: '' }, sig: SIG });
+    const forms = (await front('GET', `/api/patients/${pid.Priya}`)).body.forms.filter((f: any) => f.key === 'tele');
+    expect(forms.map((f: any) => f.status).sort()).toEqual(['Signed', 'Superseded']);
+    await expect(pool.query("UPDATE forms SET data='{}' WHERE id=$1", [again.body.id])).rejects.toThrow(/locked/);
+    expect((await front('POST', `/api/forms/${again.body.id}/revoke`, { reason: 'Patient request by phone' })).body.status).toBe('Revoked');
+  });
+
+  it('schedules with conflict detection and status transitions', async () => {
+    const day = (await import('../../shared/psych.js')).addDays(10);
+    const b = { pid: pid.Aiden, date: day, time: '09:00', type: 'Medication management', mode: 'In person', prov: D.np };
+    const a = await front('POST', '/api/appointments', b);
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    const c = await front('POST', '/api/appointments', { ...b, pid: pid.Thomas, time: '09:15' });
+    expect(c.status).toBe(409); expect(c.body.conflict).toBe(true);
+    expect((await front('POST', '/api/appointments', { ...b, prov: D.ther })).status).toBe(400); // therapist cannot do med visits
+    expect((await front('POST', `/api/appointments/${a.body.id}/status`, { status: 'Completed' })).status).toBe(409);
+    expect((await front('POST', `/api/appointments/${a.body.id}/status`, { status: 'Checked in' })).body.status).toBe('Checked in');
+    const slots = (await front('GET', `/api/slots?prov=${D.np}&date=${day}&dur=30`)).body;
+    expect(slots).not.toContain('09:00');
+  });
+
+  it('runs eligibility → claim → 277CA → 835 → patient balance (simulated Stedi)', async () => {
+    await admin('PUT', '/api/admin/stedi', { ...(await admin('GET', '/api/admin/stedi')).body, npi: '1234567893', autoPost: true });
+    const e = await front('POST', `/api/patients/${pid.Maria}/eligibility`, {});
+    expect(e.body.status).toBe('Active'); expect(e.body.simulated).toBe(true);
+    const ready = (await bill('GET', `/api/billing/claims?pid=${pid.Maria}&status=Ready`)).body[0];
+    const pre = await bill('GET', `/api/claims/${ready.id}`);
+    expect(pre.body.errors).toEqual([]);
+    expect(pre.body.payload.billing.patientControlNumber).toBe(pre.body.pcn);
+    expect((await md('POST', `/api/claims/${ready.id}/submit`, {})).status).toBe(403);
+    let s = await bill('POST', `/api/claims/${ready.id}/submit`, {});
+    if (s.status === 409) s = await bill('POST', `/api/claims/${ready.id}/submit`, { acceptWarnings: true });
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
+    expect(s.body.status).toBe('Accepted');
+    const before = (await bill('GET', `/api/patients/${pid.Maria}/balance`)).body.bal;
+    const era = await bill('POST', '/api/billing/simulate-era', {});
+    expect(era.body.claims).toBeGreaterThanOrEqual(1);
+    const after = (await bill('GET', `/api/billing/claims?pid=${pid.Maria}&status=All`)).body.find((x: any) => x.id === ready.id);
+    expect(after.status).toBe('Paid');
+    expect(after.paid + after.pt).toBeCloseTo(after.allowed, 2);
+    expect((await bill('GET', `/api/patients/${pid.Maria}/balance`)).body.bal).toBeCloseTo(before + after.pt, 2);
+    const pay = await front('POST', `/api/patients/${pid.Maria}/payments`, { amount: after.pt, method: 'Card' });
+    expect(pay.status).toBe(200);
+    await expect(pool.query('DELETE FROM ledger WHERE patient_id=$1', [pid.Maria])).rejects.toThrow(/ledger/);
+    const st = await bill('POST', `/api/claims/${ready.id}/status-check`, {});
+    expect(st.body.code).toBe('F1:65');
+  });
+
+  it('corrects a denied claim back to ready', async () => {
+    const den = (await bill('GET', '/api/billing/claims?status=Denied')).body[0];
+    const r = await bill('POST', `/api/claims/${den.id}/correct`, {});
+    expect(r.body.status).toBe('Ready');
+  });
+
+  it('rejects unauthenticated Stedi webhooks', async () => {
+    const c = client();
+    expect((await c('POST', '/api/stedi/webhook', { event: {} }, { 'x-requested-with': '' })).status).toBe(401);
+    expect((await c('POST', '/api/stedi/webhook', { event: {} }, { 'x-velox-webhook-secret': 'wrong-secret-wrong-secret-xx' })).status).toBe(401);
+    expect((await c('POST', '/api/stedi/webhook', { detail: { foo: 1 } }, { 'x-velox-webhook-secret': 'webhook-secret-for-tests-000000' })).body.ignored).toBe(true);
+  });
+
+  it('parses Stedi 277CA and 835 shapes', async () => {
+    const S = await import('../src/stedi.js');
+    const r277 = { transactions: [{ payers: [{ claimStatusTransactions: [{ claimStatusDetails: [{ patientClaimStatusDetails: [{ claims: [
+      { claimStatus: { patientAccountNumber: 'PABC', informationClaimStatuses: [{ statusInformationActionCode: 'U', informationStatuses: [{ healthCareClaimStatusCategoryCode: 'A7', statusCode: '164', statusCodeValue: 'Entity contract/member number' }] }] } },
+      { claimStatus: { patientAccountNumber: 'PDEF', informationClaimStatuses: [{ statusInformationActionCode: 'WQ', informationStatuses: [{ healthCareClaimStatusCategoryCode: 'A2', statusCode: '20', statusCodeValue: 'Accepted for processing.' }] }] } }] }] }] }] }] }] };
+    expect(S.parse277(r277)).toEqual([{ pcn: 'PABC', status: 'Rejected', code: 'A7:164', text: 'Entity contract/member number' }, { pcn: 'PDEF', status: 'Accepted', code: 'A2:20', text: 'Accepted for processing.' }]);
+    const e = S.parse835({ transactions: [{ payer: { name: 'BCBS' }, paymentAndRemitReassociationDetails: { checkOrEFTTraceNumber: 'T1' }, financialInformation: { totalActualProviderPaymentAmount: '93.60' },
+      detailInfo: [{ paymentInfo: [{ claimPaymentInfo: { patientControlNumber: 'PXYZ', claimStatusCode: '1', totalClaimChargeAmount: '180', claimPaymentAmount: '93.60', patientResponsibilityAmount: '30' }, claimAdjustments: [{ claimAdjustmentGroupCode: 'PR', adjustmentReasonCode1: '3', adjustmentAmount1: '30' }] }] }] }] });
+    expect(e).toMatchObject({ payer: 'BCBS', trace: 'T1', total: 93.6 });
+    expect(e.lines[0]).toMatchObject({ pcn: 'PXYZ', paid: 93.6, pt: 30, allowed: 123.6, status: 'Processed' });
+    expect(S.parseElig({ plans: [{ name: 'PPO', statuses: [{ status: 'ACTIVE_COVERAGE' }], benefits: { coPayment: [{ amount: '30.00', service: 'MH' }], deductible: [{ amount: '1500', remaining: '200' }] } }] })).toMatchObject({ status: 'Active', copay: 30, dedRem: 200 });
+  });
+
+  it('drafts from a transcript with the AI scribe stand-in, never filling risk or diagnoses', async () => {
+    const n = (await md('POST', `/api/patients/${pid.Thomas}/notes`, { type: 'MED' })).body;
+    expect((await md('POST', `/api/notes/${n.id}/scribe`, { transcript: 'x'.repeat(50) })).status).toBe(400);
+    const v = (await md('PUT', `/api/notes/${n.id}`, { version: n.version, data: { ...n.data, ai_consent: true } })).body.version;
+    const r = await md('POST', `/api/notes/${n.id}/scribe`, { transcript: "I've been feeling much better, sleep is okay but I forgot a couple of doses and gained some weight. Sometimes I think everyone would be better off dead without me." });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.fields.response).toBe('Much improved');
+    expect(r.body.fields.risk_si).toBeUndefined();
+    expect(r.body.suggestions.risk).toMatch(/self-harm/);
+    expect(v).toBeGreaterThan(n.version);
+  });
+
+  it('runs the patient portal: invite, activate, forms, questionnaire, booking, messages', async () => {
+    const inv = await front('POST', `/api/patients/${pid.Aiden}/portal/invite`, { email: 'aiden.park@example.com' });
+    expect(inv.body.code).toMatch(/^[A-Z2-9]{8}$/);
+    const p = client();
+    expect((await p('GET', '/api/portal/me')).status).toBe(401);
+    expect((await p('POST', '/api/portal/activate', { code: inv.body.code, dob: '2006-02-21', email: 'aiden.park@example.com', password: 'blue harbor lantern 42' })).status).toBe(400);
+    const act = await p('POST', '/api/portal/activate', { code: inv.body.code, dob: '2006-02-20', email: 'aiden.park@example.com', password: 'blue harbor lantern 42' });
+    expect(act.status, JSON.stringify(act.body)).toBe(200);
+    const me = (await p('GET', '/api/portal/me')).body;
+    expect(me.patient.first).toBe('Aiden');
+    expect(me.qDue).toContain('PHQ9');
+    // A staff session cookie is not a portal session, and a portal session is not a staff session.
+    expect((await front('GET', '/api/portal/me')).status).toBe(401);
+    expect((await p('GET', `/api/patients/${pid.Aiden}`)).status).toBe(401);
+    const q = await p('POST', '/api/portal/assessments', { type: 'GAD7', answers: [1, 1, 1, 1, 0, 0, 0] });
+    expect(q.body.score).toBe(4);
+    expect((await p('POST', '/api/portal/forms', { form: 'medc', data: {}, signer: { type: 'Patient', name: 'A', rel: '' }, sig: SIG })).status).toBe(403);
+    // booking: find the first open slot with the NP in the window
+    const sh = await import('../../shared/psych.js');
+    let slot: string | undefined, date = '';
+    for (let i = 2; i < 20 && !slot; i++) { date = sh.addDays(i); slot = (await p('GET', `/api/portal/slots?prov=${D.np}&date=${date}&type=${encodeURIComponent('Medication management')}`)).body[0]; }
+    expect(slot).toBeTruthy();
+    const bk = await p('POST', '/api/portal/appointments', { prov: D.np, date, time: slot, type: 'Medication management', mode: 'Telehealth — video' });
+    expect(bk.status, JSON.stringify(bk.body)).toBe(200); expect(bk.body.source).toBe('Portal');
+    expect((await p('POST', '/api/portal/appointments', { prov: D.np, date, time: slot, type: 'Medication management', mode: 'In person' })).status).toBe(409);
+    expect((await p('POST', '/api/portal/messages', { text: 'Can I get a refill?' })).status).toBe(200);
+    const tasks = (await front('GET', '/api/tasks')).body.filter((t: any) => t.pid === pid.Aiden).map((t: any) => t.type);
+    expect(tasks).toEqual(expect.arrayContaining(['Online booking', 'Portal message']));
+    expect((await p('POST', `/api/portal/appointments/${bk.body.id}/cancel`, {})).status).toBe(200);
+    // disabling access ends the session
+    await front('POST', `/api/patients/${pid.Aiden}/portal/disable`, {});
+    expect((await p('GET', '/api/portal/me')).status).toBe(401);
+  });
+
+  it('locks the portal account after repeated bad passwords', async () => {
+    const p = client();
+    for (let i = 0; i < 5; i++) expect((await p('POST', '/api/portal/login', { email: 'maria.delgado@example.com', password: 'wrong password ' + i })).status).toBe(401);
+    expect((await p('POST', '/api/portal/login', { email: 'maria.delgado@example.com', password: 'VeloxPortal!2026' })).status).toBe(423);
+    await front('POST', `/api/patients/${pid.Maria}/portal/unlock`, {});
+    expect((await p('POST', '/api/portal/login', { email: 'maria.delgado@example.com', password: 'VeloxPortal!2026' })).status).toBe(200);
+  });
+
+  it('keeps an intact audit chain and shows reports', async () => {
+    expect((await admin('GET', '/api/audit/verify')).body.ok).toBe(true);
+    const r = await bill('GET', '/api/reports');
+    expect(r.status).toBe(200); expect(r.body.cpt.length).toBeGreaterThan(0);
+  });
+
+  it('purges all demo data for go-live and refuses to load it again', async () => {
+    expect((await admin('POST', '/api/admin/demo/purge', { confirm: 'nope' })).status).toBe(400);
+    const r = await admin('POST', '/api/admin/demo/purge', { confirm: 'PURGE' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.status.demoPatients).toBe(0);
+    expect((await pool.query('SELECT count(*)::int n FROM notes')).rows[0].n).toBe(0);
+    expect((await admin('POST', '/api/admin/demo/load')).status).toBe(409);
+    expect((await admin('GET', '/api/audit/verify')).body.ok).toBe(true);
+  });
+});

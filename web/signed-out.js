@@ -1,0 +1,1 @@
+if(new URLSearchParams(location.search).get('reason')==='idle')document.getElementById('why').textContent='You were signed out after a period of inactivity to protect patient privacy. Your draft notes were saved.';
