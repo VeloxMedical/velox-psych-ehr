@@ -132,9 +132,9 @@ On by default (`PORTAL_ENABLED`, Admin → Patient portal). Staff invite a patie
    export SESSION_KEY="$(openssl rand -base64 32)"
    export STEDI_WEBHOOK_SECRET="$(openssl rand -hex 24)"
    ```
-3. **Provision and deploy** (Cloud Shell, repo root). To share the WEHR App Service plan, put PEHR in the same resource group and set `EXISTING_PLAN`:
+3. **Provision and deploy** (Cloud Shell, repo root). PEHR gets its **own B1 App Service plan in its own resource group** (decided Nov 2026: keeps PEHR's load, restarts and costs separate from WEHR; do not set EXISTING_PLAN). Staging (stg-pehr) runs on the same B1. If it gets busy: `az appservice plan update -g rg-velox-psych-prod -n veloxpsych-prod-plan --sku B2`.
    ```bash
-   APP_SKU=B2 APP_ORIGIN=https://pehr.veloxmedicalcenter.com STEDI_MODE=test SPEECH=true \
+   APP_SKU=B1 APP_ORIGIN=https://pehr.veloxmedicalcenter.com STEDI_MODE=test SPEECH=true \
      ./scripts/deploy-infra.sh rg-velox-psych-prod southcentralus veloxpsych prod
    ```
 4. **Custom domain** `pehr.veloxmedicalcenter.com`: add `CNAME pehr → veloxpsych-prod.azurewebsites.net` and `TXT asuid.pehr → <customDomainVerificationId>`, then bind a managed certificate (same commands as WEHR, with the psych names).

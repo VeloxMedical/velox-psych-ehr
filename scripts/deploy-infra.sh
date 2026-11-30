@@ -4,11 +4,11 @@
 #   export DB_ADMIN_PASSWORD="$(openssl rand -base64 30 | tr -d '/+=')"
 #   export SESSION_KEY="$(openssl rand -base64 32)"
 # Then:
-#   APP_SKU=B2 APP_ORIGIN=https://pehr.veloxmedicalcenter.com ./scripts/deploy-infra.sh <resource-group> <location> <prefix> [env]
+#   APP_ORIGIN=https://pehr.veloxmedicalcenter.com ./scripts/deploy-infra.sh <resource-group> <location> <prefix> [env]
 #   e.g. ./scripts/deploy-infra.sh velox-psych-rg southcentralus veloxpsych
 # Re-runs must pass the SAME DB_ADMIN_PASSWORD and SESSION_KEY (a new SESSION_KEY signs everyone out
 # and resets every authenticator enrollment).
-# Optional: APP_SKU (default P1v3), DB_GEO=false, IMAGE_TAG, AUTH_MODE=local|entra (default local),
+# Optional: APP_SKU (default B1, PEHR's own plan), DB_GEO=false, IMAGE_TAG, AUTH_MODE=local|entra (default local),
 #   EXISTING_PLAN=<name of an App Service plan in the same resource group> to share a plan (e.g. the WEHR plan),
 #   STEDI_MODE=test|production (default test), STEDI_API_KEY, STEDI_WEBHOOK_SECRET,
 #   AI_PROVIDER=off|anthropic (default off) with ANTHROPIC_API_KEY (sign Anthropic's BAA first),

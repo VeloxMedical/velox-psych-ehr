@@ -80,8 +80,8 @@ param dbAdminPassword string
 @description('32 random bytes, base64. Encrypts session cookies.')
 param sessionKey string
 
-@description('App Service plan SKU. P1v3 or higher supports zone redundancy.')
-param appSku string = 'P1v3'
+@description('App Service plan SKU. PEHR runs on its own B1 plan (live + staging); move up to B2 with az appservice plan update if it gets busy.')
+param appSku string = 'B1'
 
 @description('PostgreSQL compute SKU and tier.')
 param dbSku string = 'Standard_D2ds_v5'
