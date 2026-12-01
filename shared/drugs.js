@@ -3,7 +3,7 @@
 
 export const ROUTES = ['By mouth', 'Topical', 'Under the tongue', 'Subcutaneous', 'Intramuscular', 'Intravenous', 'Injection', 'Inhaled', 'Nasal', 'Eye', 'Ear', 'Rectal', 'Vaginal', 'Transdermal (patch)', 'Feeding tube'];
 export const FORMS = ['Tablet', 'Capsule', 'Liquid / solution', 'Suspension', 'Cream', 'Ointment', 'Gel', 'Lotion', 'Powder', 'Patch', 'Injection', 'Inhaler', 'Spray', 'Drops', 'Suppository', 'Dressing'];
-export const FREQ = ['once daily', 'twice daily', '3 times daily', '4 times daily', 'every 4 hours', 'every 6 hours', 'every 8 hours', 'at bedtime', 'with dressing changes', 'as needed'];
+export const FREQ = ['once daily', 'twice daily', '3 times daily', '4 times daily', 'every 4 hours', 'every 6 hours', 'every 8 hours', 'at bedtime', 'in the morning', 'as needed'];
 export const REACTIONS = ['Hives', 'Rash', 'Itching', 'Swelling', 'Anaphylaxis', 'Shortness of breath', 'Nausea / vomiting', 'Diarrhea', 'Blisters', 'Dizziness'];
 
 /** RxTerms route in "DRUG (Route)" → the form's route list. */
@@ -122,6 +122,25 @@ const CONTROLLED = {
     'phentermine', 'diethylpropion', 'phendimetrazine', 'suvorexant', 'lemborexant', 'daridorexant', 'butorphanol', 'pentazocine', 'eluxadoline', 'solriamfetol', 'sodium oxybate', 'xyrem', 'esketamine'],
   V: ['pregabalin', 'lyrica', 'lacosamide', 'vimpat', 'brivaracetam', 'cenobamate', 'diphenoxylate', 'lomotil', 'promethazine with codeine', 'promethazine-codeine', 'guaifenesin-codeine', 'codeine'],
 };
+/** Texas: the prescriber must check the PMP before prescribing these (Health & Safety Code §481.0764(a)). */
+const PMP_REQUIRED = ['morphine', 'oxycodone', 'hydrocodone', 'hydromorphone', 'fentanyl', 'methadone', 'oxymorphone', 'tapentadol', 'meperidine', 'levorphanol', 'codeine', 'tramadol',
+  'buprenorphine', 'butorphanol', 'pentazocine', 'alprazolam', 'lorazepam', 'diazepam', 'clonazepam', 'midazolam', 'temazepam', 'chlordiazepoxide', 'clorazepate', 'oxazepam', 'triazolam',
+  'estazolam', 'flurazepam', 'clobazam', 'xanax', 'ativan', 'valium', 'klonopin', 'restoril', 'phenobarbital', 'butalbital', 'pentobarbital', 'secobarbital', 'carisoprodol', 'soma',
+  'percocet', 'norco', 'vicodin', 'suboxone', 'subutex', 'zubsolv', 'ultram', 'fiorinal'];
+export const pmpRequired = (name) => { const n = ' ' + String(name || '').toLowerCase().replace(/[^a-z0-9 -]/g, ' ') + ' '; return PMP_REQUIRED.some((d) => n.includes(' ' + d)); };
+/** Why a Texas controlled-substance prescription is written on paper (Health & Safety Code §481.0755(a)); only the ones a psychiatric clinic would use. */
+export const CS_BASIS = [
+  ['waiver', 'Prescriber has a Texas e-prescribing waiver (§481.0755(a)(9))'],
+  ['outage', 'Temporary technological or electronic failure of e-prescribing (§481.0755(a)(2))'],
+  ['outofstate', 'To be dispensed by a pharmacy outside Texas (§481.0755(a)(3))'],
+  ['harm', 'E-prescribing possible, but the patient could not get the drug promptly and delay would harm them (§481.0755(a)(10))'],
+];
+/** DEA registration number: 2 letters + 7 digits with the DEA check digit. */
+export function deaValid(dea) {
+  const m = /^[A-Z][A-Z9](\d{7})$/.exec(String(dea || '').toUpperCase().trim()); if (!m) return false;
+  const d = m[1].split('').map(Number), sum = d[0] + d[2] + d[4] + 2 * (d[1] + d[3] + d[5]);
+  return sum % 10 === d[6];
+}
 /** The DEA schedule ('II'…'V') when the name looks like a controlled substance, else ''. */
 export function controlledSchedule(name) {
   const n = ' ' + String(name || '').toLowerCase().replace(/[^a-z0-9 -]/g, ' ').replace(/\s+/g, ' ') + ' ';

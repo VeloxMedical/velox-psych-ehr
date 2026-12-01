@@ -7,22 +7,22 @@ import { cfg } from '../config.js';
 import { apptOut, patientFlags } from '../chart.js';
 import { demoStatus, loadDemo, purgeDemo, removePurgedBlobs } from '../demo.js';
 import { draftFromTranscript, speechToken } from '../scribe.js';
-import { APPT, TIMES, today, addDays } from '../../../shared/psych.js';
-import { ymd, hhmm, txt, Id, uuid, practice, portalSettings, aiSettings, putSetting, DEFAULT_PRACTICE } from './common.js';
+import { APPT, TIMES, today, addDays, roomProblem, TELE_VENDORS } from '../../../shared/psych.js';
+import { ymd, hhmm, txt, Id, uuid, practice, portalSettings, aiSettings, teleSettings, putSetting, DEFAULT_PRACTICE } from './common.js';
 
 export async function coreRoutes(app: FastifyInstance) {
   /** Everything the web client needs at start-up. */
   app.get('/api/me', { preHandler: requireUser }, async (req) => {
     const u = req.user!;
-    const [users, pr, portal, ai, demo, me] = await Promise.all([
+    const [users, pr, portal, ai, demo, me, tele] = await Promise.all([
       pool.query("SELECT id, name, cred, role, active, is_demo FROM users WHERE role IN ('MD','NP','THER','FRONT','BILL') ORDER BY active DESC, lower(name)"),
       practice(pool), portalSettings(pool), aiSettings(pool), demoStatus(pool),
-      pool.query('SELECT room_url, npi FROM users WHERE id=$1', [u.id]),
+      pool.query('SELECT room_url, npi, (SELECT count(*)::int FROM passkeys WHERE user_id=$1) passkeys FROM users WHERE id=$1', [u.id]), teleSettings(pool),
     ]);
     return {
-      user: { ...u, roomUrl: me.rows[0]?.room_url ?? '', npi: me.rows[0]?.npi ?? '' },
+      user: { ...u, roomUrl: me.rows[0]?.room_url ?? '', npi: me.rows[0]?.npi ?? '', passkeys: me.rows[0]?.passkeys ?? 0 },
       users: users.rows.map((x) => ({ id: x.id, name: x.name, cred: x.cred, role: x.role, active: x.active, isDemo: x.is_demo })),
-      practice: pr, portal, ai: { ...ai, provider: cfg.AI_PROVIDER, speech: !!(cfg.SPEECH_KEY && cfg.SPEECH_REGION) },
+      practice: pr, portal, telehealth: tele, ai: { ...ai, provider: cfg.AI_PROVIDER, speech: !!(cfg.SPEECH_KEY && cfg.SPEECH_REGION) },
       stedi: { mode: cfg.STEDI_MODE }, portalEnabled: cfg.PORTAL_ENABLED === 'true',
       authMode: cfg.AUTH_MODE, idleMinutes: cfg.SESSION_IDLE_MINUTES, tz: cfg.CLINIC_TZ, env: cfg.APP_ENV, version: cfg.APP_VERSION, demo, today: today(),
     };
@@ -30,6 +30,7 @@ export async function coreRoutes(app: FastifyInstance) {
 
   app.put('/api/me/room', { preHandler: requireRole(...CLINICAL) }, async (req) => {
     const b = z.object({ url: z.union([z.literal(''), z.string().trim().url().max(300).startsWith('https://', 'Video room links must start with https://')]) }).parse(req.body);
+    const bad = roomProblem(b.url, await teleSettings(pool)); if (bad) throw new HttpError(400, bad);
     await tx(async (c) => { await c.query('UPDATE users SET room_url=$2 WHERE id=$1', [req.user!.id, b.url]); await audit(c, req.actor, 'Video room link updated'); });
     return { ok: true };
   });
@@ -119,6 +120,25 @@ export async function coreRoutes(app: FastifyInstance) {
     if (b.end <= b.start || b.lunchE < b.lunchS) throw new HttpError(400, 'Check the booking hours');
     if (!TIMES.includes(b.start)) throw new HttpError(400, 'Start time must be on the quarter hour');
     return tx(async (c) => { await putSetting(c, 'portal', b); await audit(c, req.actor, 'Portal settings updated', `${b.on ? 'on' : 'off'}${b.approve ? ', staff approval' : ', instant booking'}`); return b; });
+  });
+  app.put('/api/admin/telehealth', { preHandler: requireAdmin }, async (req) => {
+    const b = z.object({ vendor: z.enum(TELE_VENDORS.map(([k]) => k) as [string, ...string[]]), plan: z.enum(['free', 'pro', 'clinic', 'other']),
+      subdomain: z.string().trim().toLowerCase().regex(/^([a-z0-9-]{2,40})?$/, 'Subdomain: letters, numbers and dashes only').default(''), baa: z.boolean(), passcode: z.boolean().default(false) }).parse(req.body);
+    if (b.vendor === 'doxy' && b.plan === 'clinic' && !b.subdomain) throw new HttpError(400, 'Enter the clinic subdomain from Doxy.me (the part before .doxy.me).');
+    return tx(async (c) => {
+      const old = await teleSettings(c);
+      const v = { ...b, subdomain: b.vendor === 'doxy' ? b.subdomain : '', baaOn: b.baa ? (old.baa ? old.baaOn : today()) : '', baaBy: b.baa ? (old.baa ? old.baaBy : req.actor.name) : '' };
+      await putSetting(c, 'telehealth', v);
+      const bad = (await c.query("SELECT name, room_url FROM users WHERE active AND room_url <> ''")).rows.filter((u) => roomProblem(u.room_url, v)).map((u) => u.name);
+      await audit(c, req.actor, 'Telehealth settings updated', `${TELE_VENDORS.find(([k]) => k === b.vendor)?.[1]} · ${b.plan}${b.subdomain ? ' · ' + b.subdomain : ''} · BAA ${b.baa ? 'confirmed' : 'not confirmed'}`);
+      return { ...v, roomsToFix: bad };
+    });
+  });
+  app.get('/api/admin/telehealth', { preHandler: requireAdmin }, async () => {
+    const t = await teleSettings(pool);
+    const rooms = (await pool.query("SELECT name, cred, role, room_url FROM users WHERE active AND role IN ('MD','NP','THER') ORDER BY lower(name)")).rows
+      .map((u) => ({ name: u.name, cred: u.cred, role: u.role, room: u.room_url, problem: u.room_url ? roomProblem(u.room_url, t) : 'No room link yet' }));
+    return { settings: t, rooms };
   });
   app.put('/api/admin/ai', { preHandler: requireAdmin }, async (req) => {
     const b = z.object({ on: z.boolean(), keep: z.boolean() }).parse(req.body);

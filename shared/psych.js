@@ -371,3 +371,34 @@ export function openSlots(set, appts, date, dur, nowMs = Date.now(), dateTimeMs)
   return out;
 }
 export const qDue = (assess) => { const d = []; const last = (t) => assess.filter((a) => a.type === t).map((a) => a.date).sort().pop(); const p = last('PHQ9'); if (!p || since(p) > 30) d.push('PHQ9'); const g = last('GAD7'); if (!g || since(g) > 30) d.push('GAD7'); return d; };
+
+/* ---------- telehealth video rooms ---------- */
+export const TELE_VENDORS = [['doxy', 'Doxy.me'], ['zoom', 'Zoom for Healthcare'], ['vsee', 'VSee Clinic'], ['other', 'Other (BAA-covered)']];
+export const DEFAULT_TELE = { vendor: 'doxy', plan: 'free', subdomain: '', baa: false, baaOn: '', baaBy: '', passcode: false };
+/** Problem with a clinician's video room link for the practice's vendor, or '' when it is fine. */
+export function roomProblem(url, tele = DEFAULT_TELE) {
+  if (!url) return '';
+  let u; try { u = new URL(url); } catch { return 'Enter the full room link, starting with https://'; }
+  if (u.protocol !== 'https:') return 'Video room links must start with https://';
+  if (tele.vendor === 'doxy') {
+    const host = u.hostname.toLowerCase(), sub = String(tele.subdomain || '').toLowerCase();
+    if (host !== 'doxy.me' && !(sub && host === `${sub}.doxy.me`)) return sub ? `Use your Doxy.me room link: https://doxy.me/yourroom or https://${sub}.doxy.me/yourroom` : 'Use your Doxy.me room link, like https://doxy.me/drrivera';
+    if (!/^\/[A-Za-z0-9]{3,40}$/.test(u.pathname) || u.search || u.hash) return 'A Doxy.me room link is https://doxy.me/ followed by the room name (letters and numbers only)';
+  }
+  return '';
+}
+
+/* ---------- outside documents and official forms completed outside the EHR ---------- */
+export const DOC_CATS = ['Court-ordered mental health', 'FMLA / leave certification', 'Disability / benefits', 'Outside records', 'Signed paper form', 'Other'];
+/** Official forms that must be completed on the agency's or court's own form (linked, not copied). */
+export const OFFICIAL_FORMS = [
+  { group: 'Court-ordered mental health (Texas)', items: [
+    ['Certificate of Medical Examination for Mental Illness — statewide model forms', 'https://texasjcmh.gov/forms/jcmh-committee-forms-database/', 'Texas Judicial Commission on Mental Health forms database: CME models 1 and 2, application for court-ordered services, notification of emergency detention. Required contents: Health & Safety Code §574.011.'],
+    ['Harris County Probate Court No. 3 — mental health procedure and resources', 'https://probate.harriscountytx.gov/Probate-Court-No-3/Mental-Health-Procedure-and-Resources', 'Harris County handles commitments through its probate courts; check the court’s current filing requirements before you sign.'],
+    ['Health & Safety Code §574.011 — what a certificate must contain', 'https://statutes.capitol.texas.gov/Docs/HS/htm/HS.574.htm#574.011', 'Examined within the time the court requires; sworn or unsworn declaration as the form states.'],
+  ] },
+  { group: 'Family and Medical Leave Act (U.S. Department of Labor)', items: [
+    ['WH-380-E — employee’s own serious health condition', 'https://www.dol.gov/agencies/whd/fmla/forms', 'Return the completed form to the patient, not to the Department of Labor. Employers may use their own form instead.'],
+    ['WH-380-F — family member’s serious health condition', 'https://www.dol.gov/agencies/whd/fmla/forms', 'Completed by the family member’s provider when your patient is the one who needs care.'],
+  ] },
+];

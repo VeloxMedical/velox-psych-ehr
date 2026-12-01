@@ -1,3 +1,5 @@
+import { roomProblem } from '../../../shared/psych.js';
+import { teleSettings } from './common.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { cfg } from '../config.js';
@@ -266,6 +268,7 @@ export async function accountRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const b = UserBody.parse(req.body);
     if (id === req.user!.id && (!b.active || !b.isAdmin)) throw new HttpError(400, 'You cannot remove your own administrator access or deactivate yourself.');
+    if (b.roomUrl) { const bad = roomProblem(b.roomUrl, await teleSettings(pool)); if (bad) throw new HttpError(400, bad); }
     return tx(async (c) => {
       const u = (await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!u) throw new HttpError(404, 'User not found');

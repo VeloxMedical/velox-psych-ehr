@@ -63,6 +63,7 @@ export async function loadChart(c: Db, pid: string, u: User) {
     dx: dx.map((d: any) => ({ id: d.id, code: d.code })),
     appts: appts.rows.map(apptOut),
     portal: portal.rows[0] ? { status: portal.rows[0].status, email: portal.rows[0].email, codeExpires: portal.rows[0].code_expires, lastLogin: portal.rows[0].last_login_at, locked: !!(portal.rows[0].locked_until && new Date(portal.rows[0].locked_until) > new Date()) } : null,
+    documents: (await c.query("SELECT id, title, category, to_char(doc_date,'YYYY-MM-DD') doc_date, content_type, size, created_at FROM files WHERE patient_id = $1 AND kind = 'document' ORDER BY created_at DESC", [pid])).rows.map((r: any) => ({ id: r.id, title: r.title ?? '', category: r.category ?? '', docDate: r.doc_date, type: r.content_type, size: r.size, at: r.created_at })),
     formRequests: (await c.query("SELECT id, form, note, by_name, at FROM form_requests WHERE patient_id = $1 AND done_at IS NULL AND cancelled_at IS NULL ORDER BY at", [pid])).rows.map((r: any) => ({ id: r.id, form: r.form, note: r.note, byName: r.by_name, at: r.at })),
     forms: (await c.query('SELECT id, form, key, data, signer, via, status, at, by_name, ended_at, ended_by, sig_file, cosign, cosign_sig_file, cosign_at FROM forms WHERE patient_id = $1 ORDER BY at DESC', [pid])).rows.map(formOut),
   };

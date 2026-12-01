@@ -180,6 +180,29 @@ d('psychiatric EHR workflows', () => {
     expect(doc.body.signer.rel).toBe('LCSW');
   });
 
+  it('telehealth: Doxy.me room links are checked; outside documents upload', async () => {
+    const who = (await md('GET', '/api/me')).body.user.isAdmin ? md : admin;
+    expect((await front('PUT', '/api/admin/telehealth', { vendor: 'doxy', plan: 'free', baa: true })).status).toBe(403);
+    expect((await who('PUT', '/api/admin/telehealth', { vendor: 'doxy', plan: 'clinic', baa: true })).body.error).toMatch(/subdomain/);
+    const t = await who('PUT', '/api/admin/telehealth', { vendor: 'doxy', plan: 'clinic', subdomain: 'veloxpsych', baa: true });
+    expect(t.status, JSON.stringify(t.body)).toBe(200); expect(t.body.baaOn).toBeTruthy();
+    expect((await ther('PUT', '/api/me/room', { url: 'https://zoom.us/j/123' })).body.error).toMatch(/Doxy.me/);
+    expect((await ther('PUT', '/api/me/room', { url: 'https://doxy.me/dr-hale' })).body.error).toMatch(/letters and numbers/);
+    expect((await ther('PUT', '/api/me/room', { url: 'https://veloxpsych.doxy.me/drhale' })).status).toBe(200);
+    expect((await ther('PUT', '/api/me/room', { url: 'https://doxy.me/drhale' })).status).toBe(200);
+    const rooms = (await who('GET', '/api/admin/telehealth')).body.rooms;
+    expect(rooms.find((r: any) => r.room === 'https://doxy.me/drhale').problem).toBe('');
+    // outside documents: front desk uploads a signed official form; billing can't open it
+    const pdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').toString('base64');
+    expect((await front('POST', `/api/patients/${pid.Priya}/documents`, { title: 'FMLA WH-380-E', category: 'Nope', dataUrl: pdf })).status).toBe(400);
+    const up = await front('POST', `/api/patients/${pid.Priya}/documents`, { title: 'FMLA WH-380-E signed', category: 'FMLA / leave certification', docDate: '2026-11-30', dataUrl: pdf });
+    expect(up.status, JSON.stringify(up.body)).toBe(200);
+    const docs = (await md('GET', `/api/patients/${pid.Priya}`)).body.documents;
+    expect(docs[0]).toMatchObject({ title: 'FMLA WH-380-E signed', category: 'FMLA / leave certification', docDate: '2026-11-30', type: 'application/pdf' });
+    expect((await bill('GET', `/api/files/${up.body.id}`)).status).toBe(403);
+    expect((await md('GET', `/api/files/${up.body.id}`)).status).toBe(200);
+  });
+
   it('schedules with conflict detection and status transitions', async () => {
     const day = (await import('../../shared/psych.js')).addDays(10);
     const b = { pid: pid.Aiden, date: day, time: '09:00', type: 'Medication management', mode: 'In person', prov: D.np };

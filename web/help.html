@@ -21,24 +21,60 @@
   <a href="#signed-out" class="sub2">Automatic sign-out</a>
   <a href="#roles">Roles: who can do what</a>
   <a href="#dashboard">Dashboard</a>
-  <a href="#schedule">Schedule and check-in</a>
-  <a href="#patients">Patients and intake</a>
+  <a href="#schedule">Schedule</a>
+  <a href="#schedule-views" class="sub2">Day, week and month views</a>
+  <a href="#schedule-booking" class="sub2">Booking, changes and no-shows</a>
+  <a href="#schedule-online" class="sub2">Online booking requests</a>
+  <a href="#checkin" class="sub2">Check-in</a>
+  <a href="#patients">Finding and adding patients</a>
   <a href="#chart">The patient chart</a>
+  <a href="#chart-summary" class="sub2">Summary</a>
+  <a href="#chart-notes" class="sub2">Notes</a>
+  <a href="#chart-dx" class="sub2">Diagnoses</a>
+  <a href="#chart-meds" class="sub2">Medications</a>
+  <a href="#chart-assess" class="sub2">Assessments</a>
+  <a href="#chart-plan" class="sub2">Treatment plan</a>
+  <a href="#chart-labs" class="sub2">Labs and monitoring</a>
+  <a href="#chart-docs" class="sub2">Consents and documents</a>
+  <a href="#chart-portal" class="sub2">Patient portal</a>
+  <a href="#chart-billing" class="sub2">Billing</a>
   <a href="#notes">Writing and signing notes</a>
+  <a href="#note-coding" class="sub2">Coding from the note</a>
   <a href="#risk" class="sub2">Safety and risk</a>
   <a href="#psynotes" class="sub2">Psychotherapy notes</a>
-  <a href="#telehealth" class="sub2">Telehealth and the AI scribe</a>
+  <a href="#ai-scribe" class="sub2">AI scribe</a>
+  <a href="#addenda" class="sub2">Signed notes and addenda</a>
   <a href="#scales">Rating scales and monitoring</a>
   <a href="#plans">Treatment plans</a>
-  <a href="#forms">Intake and consent forms</a>
-  <a href="#meds">Medications and prescriptions</a>
+  <a href="#esign">Forms and e-signatures</a>
+  <a href="#esign-patient" class="sub2">Patient forms</a>
+  <a href="#esign-portal" class="sub2">Sending forms to the portal</a>
+  <a href="#esign-cosign" class="sub2">Provider countersignature</a>
+  <a href="#esign-provider" class="sub2">Provider letters and discharge</a>
+  <a href="#esign-print" class="sub2">Printing and PDF copies</a>
+  <a href="#official-forms" class="sub2">Court and FMLA forms</a>
+  <a href="#outside-docs" class="sub2">Uploading outside documents</a>
+  <a href="#meds">Prescriptions</a>
+  <a href="#erx" class="sub2">e-Prescribing (DoseSpot)</a>
+  <a href="#faxrx" class="sub2">Faxed prescriptions (Fax.Plus)</a>
+  <a href="#rx-paper" class="sub2">Printed for an ink signature</a>
+  <a href="#rx-controlled" class="sub2">Controlled substances (Texas)</a>
+  <a href="#telehealth">Telehealth visits</a>
   <a href="#portal-staff">Patient portal (staff side)</a>
   <a href="#inbox">Inbox</a>
   <a href="#billing">Billing and Stedi</a>
+  <a href="#billing-elig" class="sub2">Eligibility</a>
+  <a href="#billing-claims" class="sub2">Claims and acknowledgments</a>
+  <a href="#billing-era" class="sub2">ERAs and payments</a>
   <a href="#reports">Reports</a>
+  <a href="#privacy">Privacy: Part 2, minors, releases</a>
+  <a href="#faq">Questions and problems</a>
   <h2>Administrator guide</h2>
   <a href="#admin-users">Users and roles</a>
   <a href="#admin-settings">Practice, portal and AI settings</a>
+  <a href="#telehealth-setup">Telehealth set-up (Doxy.me)</a>
+  <a href="#admin-erx">e-Prescribing set-up</a>
+  <a href="#admin-fax">Fax.Plus set-up</a>
   <a href="#admin-stedi">Clearinghouse settings</a>
   <a href="#admin-demo">Demo data and go-live</a>
   <a href="#audit-log">Audit log</a>
@@ -52,8 +88,8 @@
 <p>Velox Psych EHR is the electronic health record for Velox Psychiatric and Mental Health Clinic. You use it to schedule and check in patients, write evaluations, medication-management and therapy notes, keep diagnoses, medications, rating scales and treatment plans, collect signed consents, run telehealth visits, and bill insurance through Stedi.</p>
 <h3>The screen</h3>
 <ul>
-<li><b>Blue bar at the top:</b> Dashboard, Schedule, Patients, Inbox, Billing, Reports and Admin (what you see depends on your role). <b>Account</b> holds your password, passkeys and video room link.</li>
-<li><b>In a chart</b>, the sections (Summary, Notes, Diagnoses, Medications, Assessments, Treatment plan, Labs, Consents, Patient portal, Billing) are listed on the left.</li>
+<li><b>Blue bar at the top:</b> Dashboard, Schedule, Patients, Inbox, Billing, Reports and Admin (what you see depends on your role). <b>Help</b> opens this guide at the section for the screen you are on (or press <b>F1</b>). <b>Account</b> holds your password, passkeys and video room link.</li>
+<li><b>In a chart</b>, the sections (Summary, Notes, Diagnoses, Medications, Assessments, Treatment plan, Labs &amp; monitoring, Consents &amp; documents, Patient portal, Billing) are listed on the left.</li>
 <li><b>Yellow banner “Demo data is loaded”:</b> the system holds fictional training patients (MRNs starting with DEMO-). Never enter real information into a demo patient.</li>
 </ul>
 <h3>Golden rules</h3>
@@ -94,6 +130,22 @@
 <p><b>New or lost phone?</b> Ask an administrator to reset your authenticator. You will scan a new QR code at your next sign-in.</p>
 </section>
 
+<section id="passkeys">
+<h3>Passkeys: sign in with Face ID or a fingerprint</h3>
+<p>A passkey replaces typing the 6-digit code. You still enter your username and password; then, instead of the code, select <b>Use a passkey</b> and confirm with Face ID, your fingerprint or your device PIN.</p>
+<ol>
+<li>Sign in as usual, then select <b>Account</b> → <b>Passkeys…</b> (or <b>Set up a passkey</b> on the dashboard, shown until you add one or select <b>Not now</b>).</li>
+<li>Check the device name (for example <i>iPhone</i> or <i>Work laptop</i>) and select <b>Add a passkey on this device</b>. Your phone or computer asks you to confirm with Face ID, a fingerprint or its PIN.</li>
+<li>Next time you sign in on that device, select <b>Use a passkey</b> after your password.</li>
+</ol>
+<ul>
+<li>Add a passkey on each phone, tablet or computer you use. Passkeys marked <b>Synced</b> (saved in iCloud Keychain or Google Password Manager) also work on your other devices signed in to the same Apple or Google account.</li>
+<li>Your authenticator app keeps working as a backup, and it is still what you use to reset a forgotten password. Keep it.</li>
+<li>Passkeys only work on the Velox Psych EHR website itself, so a fake site can't use them. A passkey made on the staging site doesn't work on the live site.</li>
+<li>Remove a passkey from the same <b>Passkeys</b> screen, for example before giving a device away. If a phone is lost, ask an administrator to <b>Reset authenticator</b>: that removes your passkeys and authenticator, and you set up a new authenticator at your next sign-in.</li>
+</ul>
+</section>
+
 <section id="password">
 <h3>Passwords</h3>
 <ul>
@@ -106,28 +158,11 @@
 </ul>
 </section>
 
-<section id="passkeys">
-<h3>Passkeys: sign in with Face ID or a fingerprint</h3>
-<p>A passkey replaces typing the 6-digit code. You still enter your username and password; then, instead of the code, select <b>Use a passkey</b> and confirm with Face ID, your fingerprint or your device PIN.</p>
-<ol>
-<li>Sign in as usual, then select <b>Account</b> → <b>Passkeys…</b>.</li>
-<li>Check the device name (for example <i>iPhone</i> or <i>Work laptop</i>) and select <b>Add a passkey on this device</b>. Your phone or computer asks you to confirm with Face ID, a fingerprint or its PIN.</li>
-<li>Next time you sign in on that device, select <b>Use a passkey</b> after your password.</li>
-</ol>
-<ul>
-<li>Add a passkey on each phone, tablet or computer you use. Passkeys marked <b>Synced</b> (saved in iCloud Keychain or Google Password Manager) also work on your other devices signed in to the same Apple or Google account.</li>
-<li>Your authenticator app keeps working as a backup, and it is still what you use to reset a forgotten password. Keep it.</li>
-<li>Passkeys only work on the Velox Psych EHR website itself, so a fake site can't use them. A passkey made on the staging site doesn't work on the live site.</li>
-<li>Remove a passkey from the same <b>Passkeys</b> screen, for example before giving a device away. If a phone is lost, ask an administrator to <b>Reset authenticator</b>: that removes your passkeys and authenticator, and you set up a new authenticator at your next sign-in.</li>
-</ul>
-</section>
-
 <section id="signed-out">
 <h3>Automatic sign-out</h3>
 <p>For patient privacy you are signed out after a period without activity (30 minutes unless your practice set a different time; Admin → Security shows the setting), and after 12 hours in any case. Note drafts save automatically as you work, so nothing is lost. Sign in again to pick up where you left off.</p>
 <p>You are also signed out at once if an administrator changes your role, resets your password or authenticator, or deactivates your account.</p>
 </section>
-
 
 <section id="roles">
 <h2>Roles: who can do what</h2>
@@ -144,46 +179,121 @@
 
 <section id="dashboard">
 <h2>Dashboard</h2>
-<p>Today’s schedule, unsigned notes, clinical alerts (patients flagged for risk, overdue medication monitoring, treatment plans due for review), online booking requests, open inbox items and the billing queue. Select a number to jump to the list behind it.</p>
+<p>Your starting screen: today’s schedule, unsigned notes, patients flagged for risk, overdue medication monitoring, treatment plans due for review, online booking requests, open inbox items and, for billing, claims ready to submit and claims with problems. Select a number to open the list behind it.</p>
+<p>Until you add a passkey, the dashboard offers <b>Set up a passkey</b>; select <b>Not now</b> to hide it on that device.</p>
 </section>
 
 <section id="schedule">
-<h2>Schedule and check-in</h2>
+<h2>Schedule</h2>
+<p>Select <b>Schedule</b> in the blue bar. Use the <b>All clinicians</b> list to see one clinician’s schedule.</p>
+</section>
+
+<section id="schedule-views">
+<h3>Day, week and month views</h3>
 <ul>
-<li><b>New appointment:</b> patient, date, time, visit type, clinician and mode (in person, video, audio only). A clash with another appointment asks you to confirm.</li>
-<li>Each appointment shows tags you can tap: <b>Verify eligibility</b>, <b>PHQ-9 due</b>, <b>AIMS due</b> and <b>forms due</b>. Front desk usually verifies eligibility and starts the intake packet at check-in.</li>
-<li><b>Online bookings</b> appear with a “Booked online” tag. When the portal is set to staff confirmation, they arrive as <i>Requested</i>: select <b>Confirm</b> or <b>Decline</b>.</li>
-<li>The clinician selects <b>Start note</b> on their own appointment; the note picks up the date, mode and type from the appointment and marks it <i>In session</i>. Signing the note completes the appointment.</li>
-<li><b>Change</b> reschedules, <b>No-show</b> and <b>Cancel</b> record the outcome.</li>
+<li><b>Day | Week | Month</b> switches the view. Your browser remembers the last one you used.</li>
+<li><b>‹ Prev</b> and <b>Next ›</b> move by a day, a week or a month; <b>Today</b> comes back to today; the date box jumps to any date.</li>
+<li><b>Week</b> shows Sunday to Saturday in columns with each appointment’s time, patient, visit type and clinician. <b>Month</b> shows up to three appointments a day and <i>+N more</i>.</li>
+<li>Select a day or an appointment in Week or Month to open that day. Check-in, <b>Start note</b>, <b>Change</b>, <b>No-show</b> and <b>Cancel</b> are in Day view.</li>
+<li>Colors: blue scheduled, yellow checked in or in session, green completed; dashed outline = online request waiting for confirmation; faded with a line through = cancelled or no-show; thick red edge = high-risk patient.</li>
+<li>On a phone, the week is a list and the month shows a count per day.</li>
 </ul>
 </section>
 
+<section id="schedule-booking">
+<h3>Booking, changes and no-shows</h3>
+<ul>
+<li><b>New appointment:</b> patient, date, time, visit type, clinician and mode (in person, video or audio only). A clash with another appointment asks you to confirm.</li>
+<li><b>Change</b> moves an appointment; <b>No-show</b> and <b>Cancel</b> record the outcome. Texas Medicaid and CHIP members are never charged a missed-appointment fee.</li>
+<li><b>Verify eligibility for this day</b> (Day view) checks coverage for everyone booked that day.</li>
+</ul>
+</section>
+
+<section id="schedule-online">
+<h3>Online booking requests</h3>
+<p>Patients book in the portal within the times and visit types set in Admin. Bookings show a <i>Booked online</i> tag. When the portal is set to staff confirmation they arrive as <i>Requested</i> (dashed in Week and Month): select <b>Confirm</b> or <b>Decline</b>. Requests also appear on the dashboard and in the Inbox.</p>
+</section>
+
+<section id="checkin">
+<h3>Check-in</h3>
+<p>Each appointment in Day view shows tags you can tap: <b>Verify eligibility</b>, <b>PHQ-9 due</b> (every 30 days), <b>AIMS due</b> (every 6 months on antipsychotics) and <b>forms due</b>. Front desk usually verifies eligibility and starts the intake packet. The clinician selects <b>Start note</b> on their own appointment; the note takes the date, mode and visit type and marks it <i>In session</i>. Signing the note completes the appointment.</p>
+</section>
+
 <section id="patients">
-<h2>Patients and intake</h2>
+<h2>Finding and adding patients</h2>
 <p><b>Patients</b> searches by name, MRN, phone or date of birth. <b>New patient intake</b> asks for demographics, payer and member ID, care team, allergies and current medications, then opens the intake packet (required consents) and the intake screenings (PHQ-9, GAD-7, C-SSRS, AUDIT-C). A possible duplicate (same name and date of birth) is flagged before a second chart is created.</p>
 <p>A new-patient request from the portal arrives in the Inbox; <b>Create patient</b> fills the form from the request.</p>
 </section>
 
 <section id="chart">
 <h2>The patient chart</h2>
-<ul>
-<li>The header shows age, DOB, MRN, payer, risk level, allergies and the <b>42 CFR Part 2</b> flag for records with substance use disorder treatment information (redisclosure requires the patient’s written consent).</li>
-<li><b>Summary:</b> missing forms, drug interaction warnings, problem list, medications, rating-scale trends with response and remission, monitoring due, recent notes and upcoming visits.</li>
-<li><b>Diagnoses:</b> add from the ICD-10 list, make primary, resolve. Diagnoses used in a signed note are added automatically.</li>
-<li><b>Edit demographics</b> changes contact, payer and care team, or makes the patient inactive. If someone else saved first you see a message and the chart reloads.</li>
-</ul>
+<p>The header shows age, date of birth, MRN, payer, language, allergies, risk level and the <b>42 CFR Part 2</b> flag. Buttons under the name start a note: <b>+ Diagnostic eval</b>, <b>+ Med management</b>, <b>+ Therapy note</b>, <b>+ Crisis note</b>. <b>Edit demographics</b> changes contact, payer and care team, or makes the patient inactive; if someone else saved first, you see a message and the chart reloads. The sections are on the left.</p>
+</section>
+
+<section id="chart-summary">
+<h3>Summary</h3>
+<p>Missing forms, drug interaction warnings, problem list, current medications, rating-scale trends with response and remission, monitoring due, recent notes and upcoming visits.</p>
+</section>
+
+<section id="chart-notes">
+<h3>Notes</h3>
+<p>Every note for the patient: drafts (yours to finish), signed notes and addenda. Open a signed note to read it, print it or add an addendum. See <a href="#notes">Writing and signing notes</a>.</p>
+</section>
+
+<section id="chart-dx">
+<h3>Diagnoses</h3>
+<p>Add from the ICD-10 list, make one primary, or resolve. Diagnoses used in a signed note are added automatically and feed claims, letters and the coordination-of-care letter.</p>
+</section>
+
+<section id="chart-meds">
+<h3>Medications</h3>
+<p>Allergies (or “no known allergies”), the medication list, a record that you reviewed them with the patient, and interaction and allergy alerts. Prescriptions are written here: see <a href="#meds">Prescriptions</a>. Medications without a signed medication consent are flagged in Consents &amp; documents.</p>
+</section>
+
+<section id="chart-assess">
+<h3>Assessments</h3>
+<p>PHQ-9, GAD-7, C-SSRS, AUDIT-C and AIMS, scored by the server. Results from the portal are marked “portal”. See <a href="#scales">Rating scales</a>.</p>
+</section>
+
+<section id="chart-plan">
+<h3>Treatment plan</h3>
+<p>Problems, goals, objectives, interventions and review dates. See <a href="#plans">Treatment plans</a>.</p>
+</section>
+
+<section id="chart-labs">
+<h3>Labs and monitoring</h3>
+<p>The tests due for the current medications (lithium, valproate, antipsychotic metabolic monitoring, clozapine ANC, stimulant vitals, urine drug screens) and their results.</p>
+</section>
+
+<section id="chart-docs">
+<h3>Consents and documents</h3>
+<p>Patient forms with their status, forms waiting in the portal, provider signatures still needed, provider letters, official court and FMLA forms, uploaded documents and the signed-form history. See <a href="#esign">Forms and e-signatures</a>.</p>
+</section>
+
+<section id="chart-portal">
+<h3>Patient portal</h3>
+<p>Invite the patient, see whether they have activated, reset or disable access, and read and answer messages. See <a href="#portal-staff">Patient portal (staff side)</a>.</p>
+</section>
+
+<section id="chart-billing">
+<h3>Billing</h3>
+<p>Eligibility checks, the patient’s claims and their status, payments, and the ledger with the balance. See <a href="#billing">Billing and Stedi</a>.</p>
 </section>
 
 <section id="notes">
 <h2>Writing and signing notes</h2>
-<p>Choose <b>+ Diagnostic eval</b>, <b>+ Med management</b>, <b>+ Therapy note</b> or <b>+ Crisis note</b> in the chart, or <b>Start note</b> on the schedule. Tap chips and buttons; every list has an <i>Other</i> choice that opens a box to type your own. Substance use rows have a details box.</p>
+<p>Start a note from the chart buttons or <b>Start note</b> on the schedule. Tap chips and buttons; every list has an <i>Other</i> choice that opens a box to type your own.</p>
 <ul>
 <li>The draft saves automatically (“Saved” next to the date). Only the author can edit or sign a draft.</li>
-<li>The panel on the right shows the <b>billing preview</b> (CPT codes with telehealth modifiers, POS, charge), the <b>items still required</b> to sign, and the note text as it will be saved.</li>
-<li>Coding follows the documentation: therapy minutes from the session times (16–37 = 90832, 38–52 = 90834, 53+ = 90837), E/M level from the MDM you choose plus the psychotherapy add-on minutes, crisis codes from 30 minutes, and +90785 for interactive complexity.</li>
-<li><b>Sign and lock note</b> asks you to attest; the server checks everything again, saves the final text with a SHA-256 fingerprint, and creates the claim (or a self-pay charge).</li>
-<li>After signing, use <b>Add addendum</b> for corrections. Addenda are dated, signed and cannot be changed.</li>
+<li>The panel on the right shows the <b>billing preview</b> (CPT codes with telehealth modifiers, place of service, charge), the <b>items still required</b> to sign, and the note text as it will be saved.</li>
+<li>Therapy and crisis notes have a <b>session timer</b> that fills the start and end times.</li>
+<li><b>Sign and lock note</b> asks you to attest. The server checks everything again, saves the final text with a SHA-256 fingerprint and creates the claim (or a self-pay charge).</li>
 </ul>
+</section>
+
+<section id="note-coding">
+<h3>Coding from the note</h3>
+<p>Codes follow the documentation: psychotherapy minutes from the session times (16–37 = 90832, 38–52 = 90834, 53+ = 90837); E/M level from the medical decision making you choose, plus the psychotherapy add-on by minutes; crisis codes from 30 minutes (90839, +90840); +90785 for interactive complexity; 90791 / 90792 for evaluations. Telehealth adds modifier 95 (video) or 93 (audio-only) and POS 10 or 02.</p>
 </section>
 
 <section id="risk">
@@ -201,19 +311,25 @@
 <p>The <i>Psychotherapy notes (private)</i> box at the end of a therapy note is kept apart from the medical record (HIPAA 45 CFR 164.501). Only you, the author, can read it. It is not part of the note text, is never shown to billing and is not released with the chart. Others only see that private notes exist.</p>
 </section>
 
-<section id="telehealth">
-<h3>Telehealth and the AI scribe</h3>
+<section id="ai-scribe">
+<h3>AI scribe</h3>
 <ul>
-<li>For video or audio visits, record the patient’s location right now, confirm the emergency contact and privacy, and make sure telehealth consent is on file (or record verbal consent today). Add your video room link once under <b>Account</b>; <b>Open video room</b> then appears in the note and <b>Launch video</b> on the schedule. Patients see a <b>Join video visit</b> button in the portal on the day.</li>
-<li>Therapy and crisis notes have a <b>session timer</b> that fills the start and end times.</li>
-<li><b>AI scribe:</b> tick that the patient agreed to AI-assisted note taking. Then select <b>Start listening</b> (if live transcription is set up) or paste a transcript, and select <b>Draft note from transcript</b>. The AI fills note fields only; it never fills suicide/homicide risk or diagnoses — those appear as suggestions for you to consider. Review every field and tick <b>I reviewed and edited the AI-drafted content</b> before signing. The transcript is deleted when you sign unless your practice keeps it.</li>
+<li>Tick that the patient agreed to AI-assisted note taking (the <i>Consent to AI-Assisted Documentation</i> form records a standing choice, but ask at every visit).</li>
+<li>Select <b>Start listening</b> (if live transcription is set up) or paste a transcript, then <b>Draft note from transcript</b>.</li>
+<li>The AI fills note fields only. It never fills suicide or homicide risk or diagnoses — those appear as suggestions for you to consider.</li>
+<li>Review every field and tick <b>I reviewed and edited the AI-drafted content</b> before signing. The transcript is deleted when you sign unless your practice keeps it.</li>
 </ul>
+</section>
+
+<section id="addenda">
+<h3>Signed notes and addenda</h3>
+<p>Signed notes can’t be changed. For a correction or late entry, open the note and select <b>Add addendum</b>; addenda are dated, signed and locked too. Both the note and its addenda print together.</p>
 </section>
 
 <section id="scales">
 <h2>Rating scales and monitoring</h2>
-<p><b>Assessments</b> administers PHQ-9, GAD-7, C-SSRS, AUDIT-C and AIMS. The server scores them; trends show on the Summary. Patients can complete PHQ-9 and GAD-7 in the portal (marked “portal”).</p>
-<p><b>Labs & monitoring</b> lists the tests due for the medication list (lithium level, BMP and TSH; valproate level, CBC and LFTs; antipsychotic weight, A1c, lipids and AIMS; clozapine ANC; stimulant BP/HR; urine drug screens for buprenorphine) and lets you record results.</p>
+<p><b>Assessments</b> administers PHQ-9, GAD-7, C-SSRS, AUDIT-C and AIMS. The server scores them; trends with response (50% drop) and remission show on the Summary. Patients can complete PHQ-9 and GAD-7 in the portal.</p>
+<p><b>Labs &amp; monitoring</b> lists the tests due for the medication list (lithium level, BMP and TSH; valproate level, CBC and LFTs; antipsychotic weight, A1c, lipids and AIMS; clozapine ANC; stimulant blood pressure and heart rate; urine drug screens for buprenorphine) and lets you record results.</p>
 </section>
 
 <section id="plans">
@@ -221,20 +337,139 @@
 <p>Create a plan with problems (from the diagnoses), measurable goals, objectives, interventions, frequency and target date. Record patient participation and signatures. <b>Mark reviewed</b> sets the next review 90 days out; plans due within two weeks appear on the dashboard.</p>
 </section>
 
-<section id="forms">
-<h2>Intake and consent forms</h2>
+<section id="esign">
+<h2>Forms and e-signatures</h2>
+<p>Everything signed in the EHR is signed electronically: patients sign with a finger, stylus or mouse on the screen in clinic or in the patient portal, and clinicians sign their part the same way. An electronic signature has the same effect as a handwritten one (Texas Uniform Electronic Transactions Act). Signed forms are locked by the database and can’t be changed; signing again supersedes the earlier copy. Have your healthcare attorney review the form wording before go-live.</p>
+</section>
+
+<section id="esign-patient">
+<h3>Patient forms</h3>
+<p>Open the chart → <b>Consents &amp; documents</b>. The list shows each form, whether it is <i>Required</i> for this patient (telehealth, controlled substances, Part 2, minors and medication consent are added automatically), and whether it is on file.</p>
+<div class="scroll"><table><thead><tr><th>Form</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Patient Intake Questionnaire</td><td>History, symptoms, safety screen. A “yes” to thoughts of harm alerts the care team.</td></tr>
+<tr><td>Consent to Treatment &amp; Informed Consent for Services</td><td>Clinician countersigns.</td></tr>
+<tr><td>Notice of Privacy Practices Acknowledgment</td><td>HIPAA and Texas electronic disclosure notice.</td></tr>
+<tr><td>Authorization to Disclose PHI (release of information)</td><td>Link to the official Texas Attorney General form. Revocable.</td></tr>
+<tr><td>Consent to Disclose SUD Records (42 CFR Part 2)</td><td>Needed before releasing substance use disorder treatment records.</td></tr>
+<tr><td>Informed Consent for Psychoactive Medication</td><td>One per medication, signed in clinic; the prescriber countersigns.</td></tr>
+<tr><td>Telehealth Informed Consent</td><td>Required before video or audio visits.</td></tr>
+<tr><td>Consent for Treatment of a Minor</td><td>Parent or conservator; clinician countersigns.</td></tr>
+<tr><td>Financial Responsibility &amp; Assignment of Benefits</td><td>Medicaid and CHIP balance-billing rules included.</td></tr>
+<tr><td>Controlled Substance Agreement</td><td>Prescriber countersigns.</td></tr>
+<tr><td>Declaration for Mental Health Treatment / Medical Power of Attorney — status</td><td>Records whether the patient has one, with links to the official HHSC forms.</td></tr>
+<tr><td>Patient Rights &amp; Responsibilities</td><td>Rights, responsibilities, how to complain (boards and HHS OCR).</td></tr>
+<tr><td>Appointment, Cancellation &amp; No-Show Policy</td><td>24-hour notice; never a fee for Medicaid or CHIP members.</td></tr>
+<tr><td>Consent to Electronic Communications</td><td>Permission for unencrypted email and text, with the risks explained.</td></tr>
+<tr><td>Authorization to Release Psychotherapy Notes</td><td>Separate authorization required by HIPAA; in clinic only.</td></tr>
+<tr><td>Group Therapy Agreement &amp; Confidentiality</td><td>Signed by each group member.</td></tr>
+<tr><td>Consent to AI-Assisted Documentation</td><td>Standing yes or no; asked again at each visit.</td></tr>
+<tr><td>Informed Refusal of Recommended Treatment</td><td>In clinic; clinician countersigns.</td></tr>
+<tr><td>Request for Access to / Copy of Records; Request to Amend</td><td>Patients can send these from the portal. Answer access requests within 15 business days for electronic records.</td></tr>
+<tr><td>Good Faith Estimate — Receipt</td><td>Uninsured or self-pay patients (No Surprises Act).</td></tr>
+</tbody></table></div>
 <ul>
-<li><b>Consents & documents</b> lists every form, which ones are required for this patient (telehealth, controlled substances, Part 2, minors and medication consent are added automatically) and which are on file.</li>
-<li><b>Start intake packet</b> opens the missing forms one after another. The signer (patient, parent, conservator, guardian or legal representative) signs on the screen with a finger, stylus or mouse.</li>
-<li>If the patient signed on paper, tick <i>Signed on paper</i> in the form, or select <b>Paper on file</b> in the list. Keep the paper copy.</li>
-<li>Signing a form again supersedes the earlier copy. <b>Record revocation</b> (from <b>View</b>) ends a consent; note how the revocation was received.</li>
-<li>Signed forms cannot be changed. Medication consent is reviewed with the patient by the prescriber.</li>
+<li><b>Fill &amp; sign</b> opens a form; <b>Start intake packet</b> opens the missing required forms one after another. Choose who signs (patient, parent, conservator, guardian or legal representative), have them sign in the box, and select <b>Sign and save</b>.</li>
+<li>If the patient signed on paper, tick <i>Signed on paper</i> in the form, or select <b>Paper on file</b> in the list, and upload the paper under <a href="#outside-docs">outside documents</a>.</li>
+<li><b>Record revocation</b> (from <b>View</b>) ends a consent; note how the revocation was received.</li>
 </ul>
 </section>
 
+<section id="esign-portal">
+<h3>Sending forms to the portal</h3>
+<ul>
+<li><b>Send to portal</b> on a form row, <b>Send missing to portal</b> on the red banner, or <b>Send forms to portal…</b> to pick several. Add a short note if you like (“Please complete before Thursday”).</li>
+<li>The patient sees them under <b>Forms → To do</b> in the portal and signs from any phone or computer. Each one is checked off in the chart automatically, and the blue banner lists what is still waiting; <b>cancel</b> removes a request.</li>
+<li>The patient needs an active portal account: send an invite from the Patient portal section first.</li>
+<li>Medication consent, the psychotherapy notes release, informed refusal and the advance-directive status forms are done with the clinician, so they can’t be sent.</li>
+</ul>
+</section>
+
+<section id="esign-cosign">
+<h3>Provider countersignature</h3>
+<p>Some forms need the clinician’s signature as well as the patient’s: the prescriber (MD, DO or NP) for <b>medication consent</b> and the <b>controlled substance agreement</b>; any clinician for <b>consent to treatment</b>, <b>minor consent</b> and <b>informed refusal</b>.</p>
+<ul>
+<li>If you are that clinician and the patient signs with you, the provider signature box opens right after they sign.</li>
+<li>Otherwise an Inbox item <i>Provider signature needed</i> appears, and the form shows <i>Provider signature pending</i>. Select <b>Sign</b> in the Inbox (or <b>Add provider signature</b> in the form), sign, and select <b>Sign</b>.</li>
+<li>Your name, credentials, NPI and license come from your user account. The provider signature is added once and then locked.</li>
+</ul>
+</section>
+
+<section id="esign-provider">
+<h3>Provider letters and discharge</h3>
+<p>Under <b>Provider documents</b>, clinicians select <b>Write &amp; sign</b>:</p>
+<ul>
+<li><b>Discharge / Termination of Services Summary</b> — reason, services, diagnoses and medications at discharge (filled from the chart), risk, referrals and crisis resources.</li>
+<li><b>Work / School Excuse Letter</b> — no diagnosis unless the patient asks in writing.</li>
+<li><b>Coordination of Care Letter</b> — confirm the disclosure is allowed (treatment, or an authorization on file); Part 2 information only with a Part 2 consent.</li>
+<li><b>Letter of Medical Necessity</b> — for health plans and prior authorizations.</li>
+<li><b>Accommodation Support Letter</b> — functional limitations and accommodations for an employer, school or housing provider; no diagnosis unless authorized.</li>
+</ul>
+<p>The signature block shows your name, credentials, NPI and license from your account. Front desk and billing can view and print signed letters but can’t write them.</p>
+</section>
+
+<section id="esign-print">
+<h3>Printing and PDF copies</h3>
+<p>Open any signed form or letter with <b>View</b> and select <b>Print / save PDF</b>. The printout has the Velox letterhead, the patient’s name, date of birth and MRN, the form text, the answers and the signatures. To email a copy, choose <i>Save as PDF</i> in the print window and send it through the portal, not regular email.</p>
+</section>
+
+<section id="official-forms">
+<h3>Court and FMLA forms</h3>
+<p>Some forms must be completed on the court’s or agency’s own form. The EHR links to them under <b>Official forms &amp; outside documents</b>:</p>
+<ul>
+<li><b>Certificate of Medical Examination for Mental Illness</b> (Texas Health &amp; Safety Code §574.011) and the other court-ordered mental health forms: the Texas Judicial Commission on Mental Health statewide model forms, and Harris County Probate Court No. 3’s mental health procedures. Check the court’s current requirements before you sign; you may be called to testify.</li>
+<li><b>FMLA</b>: U.S. Department of Labor forms WH-380-E (the patient’s own condition) and WH-380-F (a family member’s condition). Give the completed form back to the patient; don’t send it to the Department of Labor.</li>
+</ul>
+<p>Complete and sign the official form, then upload the signed copy so it stays in the chart.</p>
+</section>
+
+<section id="outside-docs">
+<h3>Uploading outside documents</h3>
+<p>Under <b>Uploaded documents</b>, enter a name, pick a category (court-ordered mental health, FMLA, disability, outside records, signed paper form, other), add the document’s date, choose the file (PDF, JPEG or PNG, up to 10 MB) and select <b>Upload</b>. Uploaded documents are viewable by clinicians and front desk, and every view is logged.</p>
+</section>
+
 <section id="meds">
-<h2>Medications and prescriptions</h2>
-<p>The <b>Medications</b> section keeps allergies (or “no known allergies”) and the medication list, records that you reviewed them with the patient, and shows interaction and allergy alerts. Prescribers write prescriptions in <b>DoseSpot</b> (e-prescribing, including controlled substances once EPCS is approved) or, for non-controlled drugs, as a <b>faxed prescription</b> through Fax.Plus. Texas requires a PMP check before prescribing opioids or benzodiazepines; record it on the prescription and tick <i>Texas PMP reviewed</i> in the medication-management note.</p>
+<h2>Prescriptions</h2>
+<p>Prescribers write prescriptions from the chart’s <b>Medications</b> section. Select <b>Write a prescription</b> and choose how it reaches the pharmacy.</p>
+</section>
+
+<section id="erx">
+<h3>e-Prescribing (DoseSpot)</h3>
+<p><b>e-Prescribe in DoseSpot</b> is the normal route, and the required one for controlled substances in Texas unless an exception applies. Controlled substances need EPCS: identity proofing, a DEA number on file and approval by two people (Admin → e-Prescribing). Prescriptions sent in DoseSpot come back into the medication list.</p>
+</section>
+
+<section id="faxrx">
+<h3>Faxed prescriptions (Fax.Plus)</h3>
+<p>For drugs that are <b>not</b> controlled substances. A clinician can prepare it; the prescriber signs in the EHR with their password and saved signature, and the EHR faxes the signed PDF and tracks delivery. The pharmacy fax number is entered twice when a pharmacy is added, because a wrong number sends patient information to a stranger.</p>
+</section>
+
+<section id="rx-paper">
+<h3>Printed for an ink signature</h3>
+<p>Choose <b>Print it for an ink signature</b>: the PDF downloads, the prescriber signs it by hand, and you fax it yourself or give it to the patient. Then select <b>Record as sent</b> (faxed by staff, given to the patient, or mailed) and confirm it was signed in ink. Printed prescriptions are locked so the paper matches the record; void and write a new one to change anything.</p>
+</section>
+
+<section id="rx-controlled">
+<h3>Controlled substances (Texas)</h3>
+<p>Answer <b>Controlled substance?</b> on every prescription; the EHR also recognizes controlled drugs by name and fills in the schedule.</p>
+<ul>
+<li><b>Schedule II</b> (stimulants such as Adderall, Vyvanse and methylphenidate; opioids) can’t be printed or faxed from the EHR. In Texas a written Schedule II prescription must be on an official Texas State Board of Pharmacy prescription form. E-prescribe it in DoseSpot (EPCS), or write it on your official form.</li>
+<li><b>Schedule III–V</b> (for example benzodiazepines, zolpidem, buprenorphine, pregabalin) are printed for the prescriber’s <b>ink signature on the date issued</b>, then faxed to the pharmacy or given to the patient. They can’t be signed and faxed from the EHR.</li>
+<li>Texas requires e-prescribing unless an exception applies, so choose the reason: the prescriber has a Texas e-prescribing waiver (its expiration date must be on file), a temporary e-prescribing outage, a pharmacy outside Texas, or a delay that would harm the patient.</li>
+<li>Check the Texas Prescription Monitoring Program (PMP AWARxE) and tick that you did. It is required before prescribing opioids, benzodiazepines, barbiturates and carisoprodol.</li>
+<li>The printout includes everything Texas and the DEA require: patient name, address and date of birth; drug, strength, dosage form and directions; quantity in numbers and words; refills (at most 5, within 6 months); intended use (or a statement that it is withheld in the patient’s best interest); the prescriber’s name, address, phone, DEA number, NPI and license; the e-prescribing exception; and the Texas <i>FAXED to … on … by …</i> box.</li>
+<li>The prescriber’s DEA number and waiver date are entered by an administrator in Admin → e-Prescribing → the prescriber.</li>
+</ul>
+<p>Telehealth prescribing of controlled substances without an in-person visit relies on the DEA’s temporary telemedicine flexibilities, extended through December 31, 2026. Watch for the DEA’s next rule.</p>
+</section>
+
+<section id="telehealth">
+<h2>Telehealth visits</h2>
+<ul>
+<li>Book the appointment as <i>Telehealth — video</i> or <i>audio only</i>. Telehealth consent must be on file (or record verbal consent in the note).</li>
+<li>Add your video room link once under <b>Account</b>. <b>Launch video</b> on the schedule and <b>Open video room</b> in the note open it; <b>Test my room</b> in Account checks it.</li>
+<li>On the day of the visit, the patient sees <b>Join video visit</b> in the portal. With Doxy.me they type their name and wait in your waiting room; you start the call from your Doxy.me dashboard.</li>
+<li>In the note, record where the patient is right now, the emergency contact, and that the setting is private. Audio-only visits bill with modifier 93; video with 95.</li>
+<li>If video fails, switch to audio, document the change and the time, and code it as audio-only.</li>
+</ul>
 </section>
 
 <section id="portal-staff">
@@ -250,24 +485,55 @@
 
 <section id="inbox">
 <h2>Inbox</h2>
-<p>High-risk follow-ups, refill requests, lab results, prior authorizations, portal messages, online bookings and cancellations, new-patient requests, insurance updates, and rejected or denied claims. Use the buttons on each item, then <b>Mark done</b>. <b>New task</b> adds your own.</p>
+<p>High-risk follow-ups, provider signatures needed, refill requests, lab results, prior authorizations, portal messages, online bookings and cancellations, new-patient requests, insurance updates, intake completed, and rejected or denied claims. Use the buttons on each item (for example <b>Sign</b> or <b>Open schedule</b>), then <b>Mark done</b>. <b>New task</b> adds your own.</p>
 </section>
 
 <section id="billing">
 <h2>Billing and Stedi</h2>
-<ul>
-<li><b>Eligibility:</b> <i>Verify eligibility</i> on the schedule or the chart’s Billing section asks the payer through Stedi for active coverage, mental health copay, coinsurance and deductible. <i>Verify eligibility for this day</i> checks the whole schedule.</li>
-<li><b>Claims</b> are created when a note is signed. <b>Submit</b> validates the claim (NPI, member ID, diagnosis, payer ID, enrollment, eligibility) and sends it; warnings ask you to confirm. <b>837P</b> shows exactly what is sent.</li>
-<li>The payer’s <b>277CA</b> acknowledgment marks the claim Accepted or Rejected. Rejected claims show the reason; fix the member ID or payer with <b>Fix &amp; resubmit</b>.</li>
-<li><b>835 ERAs</b> post payments automatically (or with <b>Post</b> when auto-post is off): allowed, paid and patient responsibility per claim, with adjustment codes (CO = write-off, PR = patient owes). Denials create an Inbox task. Patient responsibility goes to the patient’s ledger.</li>
-<li><b>Record payment</b> posts card, cash, check, HSA or write-off; <b>Ledger</b> shows every charge and payment.</li>
-<li>On staging and in training, payer responses are simulated (<b>Simulate payer responses</b>).</li>
-</ul>
+<p>Claims and payments run through the Stedi clearinghouse. On staging and in training, payer responses are simulated.</p>
+</section>
+
+<section id="billing-elig">
+<h3>Eligibility</h3>
+<p><i>Verify eligibility</i> on the schedule or in the chart’s Billing section asks the payer for active coverage, the mental health copay, coinsurance and deductible. <i>Verify eligibility for this day</i> checks the whole day.</p>
+</section>
+
+<section id="billing-claims">
+<h3>Claims and acknowledgments</h3>
+<p>Claims are created when a note is signed. <b>Submit</b> checks the claim (NPI, member ID, diagnosis, payer ID, enrollment, eligibility) and sends it; warnings ask you to confirm. <b>837P</b> shows exactly what is sent. The payer’s <b>277CA</b> marks it Accepted or Rejected; fix a rejected claim with <b>Fix &amp; resubmit</b>. <b>Check status</b> asks the payer where a claim stands.</p>
+</section>
+
+<section id="billing-era">
+<h3>ERAs and payments</h3>
+<p><b>835 ERAs</b> post payments automatically (or with <b>Post</b> when auto-post is off): allowed, paid and patient responsibility per claim, with adjustment codes (CO = write-off, PR = patient owes). Denials create an Inbox task, and patient responsibility goes to the ledger. <b>Record payment</b> posts card, cash, check, HSA or a write-off; <b>Ledger</b> shows every charge and payment.</p>
 </section>
 
 <section id="reports">
 <h2>Reports</h2>
 <p>Signed visits by clinician, no-show rate, online bookings, charges and payments, CPT and payer mix, accounts receivable, and PHQ-9 response and remission for any date range. <b>Copy CSV</b> copies the visit counts.</p>
+</section>
+
+<section id="privacy">
+<h2>Privacy: Part 2, minors, releases</h2>
+<ul>
+<li><b>42 CFR Part 2:</b> tick the Part 2 box in Consents &amp; documents when a record contains substance use disorder treatment information. Don’t release those records without a Part 2 consent; the chart warns you.</li>
+<li><b>Psychotherapy notes</b> are released only with the separate psychotherapy notes authorization.</li>
+<li><b>Releases:</b> use the Authorization to Disclose PHI; a coordination-of-care letter for treatment may not need one, but check first. Information released may be re-disclosed by the recipient.</li>
+<li><b>Minors:</b> the consenting parent or conservator signs; keep custody papers as an uploaded document.</li>
+<li><b>Records requests</b> from patients: answer within 15 business days for electronic records. A mental health professional may withhold part of a record only if releasing it would harm the patient, with a written explanation.</li>
+</ul>
+</section>
+
+<section id="faq">
+<h2>Questions and problems</h2>
+<ul>
+<li><b>The page says I was signed out.</b> Sign in again; drafts are saved.</li>
+<li><b>The 6-digit code is rejected.</b> Wait for the next code. Check that your phone’s time is set automatically.</li>
+<li><b>A form won’t save.</b> Read the red box at the bottom of the form: it lists what is missing, such as the signature or a required answer.</li>
+<li><b>The patient can’t see a form I sent.</b> They need an active portal account; check the Patient portal section.</li>
+<li><b>I can’t print a controlled substance prescription.</b> Schedule II never prints. For Schedule III–V, check that the prescriber’s DEA number (and waiver date, if used) are on file, the patient’s address is in Demographics, and the PMP box is ticked.</li>
+<li><b>Join video visit doesn’t appear for the patient.</b> It shows only on the day of a video appointment, when the clinician has a room link in Account.</li>
+</ul>
 </section>
 
 <section id="admin-users">
@@ -278,10 +544,35 @@
 <section id="admin-settings">
 <h2>Practice, portal and AI settings</h2>
 <ul>
-<li><b>Practice:</b> legal name, DBA, address, phone and fax used on forms.</li>
+<li><b>Practice:</b> legal name, DBA, address, phone and fax, used on forms, letters and prescriptions.</li>
 <li><b>Patient portal:</b> on/off, instant booking or staff confirmation, booking window, minimum notice, office hours, lunch, open days and the visit types patients may book.</li>
-<li><b>AI scribe:</b> drafting on/off and whether transcripts are kept after signing. The AI vendor and live transcription are set on the server (see the README); a BAA is required before real transcripts are sent.</li>
+<li><b>AI scribe:</b> drafting on/off and whether transcripts are kept after signing. The AI vendor and live transcription are set on the server; a BAA is required before real transcripts are sent.</li>
 </ul>
+</section>
+
+<section id="telehealth-setup">
+<h2>Telehealth set-up (Doxy.me)</h2>
+<p>Doxy.me runs in the browser: no app or account for patients, and nothing to install in the EHR. There is no API to connect; the EHR stores each clinician’s room link and shows it to patients in the portal.</p>
+<ol>
+<li><b>Choose the plan.</b> The Free plan includes a BAA for an individual provider. For a group practice, the <b>Clinic</b> plan gives one BAA that covers the practice, a clinic subdomain (for example <i>veloxpsych.doxy.me</i>), shared rooms and admin controls. Pro and Clinic also add room passcodes, text and email invites and HD video.</li>
+<li><b>Sign the BAA</b> in Doxy.me: Settings → BAA → generate and download it. Keep the copy with your HIPAA records.</li>
+<li><b>Each clinician picks a room name</b> with letters and numbers only (no spaces, dashes or patient names), for example <i>drrivera</i>. Changing it later breaks old links.</li>
+<li>In the EHR, <b>Admin → Telehealth video</b>: choose Doxy.me, the plan and (Clinic plan) the subdomain, tick that the BAA is signed, and save.</li>
+<li>Each clinician pastes their room link under <b>Account → My video room link</b> (for example <i>https://doxy.me/drrivera</i>) and selects <b>Test my room</b>. The Admin card shows each clinician as <i>Ready</i> or what to fix.</li>
+<li>Optional in Doxy.me: check-in notifications (Settings → Preferences) so you know when a patient arrives, and a room passcode on paid plans.</li>
+</ol>
+<p>Zoom for Healthcare and VSee Clinic work the same way with their own BAA and room links.</p>
+</section>
+
+<section id="admin-erx">
+<h2>e-Prescribing set-up</h2>
+<p>Admin → e-Prescribing: connect DoseSpot (clinic ID, clinic key, subscription key, API user), then for each prescriber enter the DoseSpot clinician ID, identity proofing date, <b>DEA number and expiration</b>, Texas license (and the delegating physician for NPs), and the <b>Texas e-prescribing waiver</b> expiration date if they have one. Controlled-substance access in DoseSpot needs two approvals. Changing a DEA number ends that access until it is approved again.</p>
+<p>The waiver comes from the prescriber’s licensing board (Texas Medical Board for physicians, Board of Nursing for nurse practitioners) and lasts up to one year. Without one, Schedule III–V can be printed only under another exception.</p>
+</section>
+
+<section id="admin-fax">
+<h2>Fax.Plus set-up</h2>
+<p>Admin → Faxed prescriptions → <b>Connection</b>: mode (off, practice, test or live), the Fax.Plus access token, the sending number and, for test mode, the test number. Practice mode records faxes without sending; test mode sends only to the test number and isn’t available on the live site. <b>Add pharmacy</b> keeps the pharmacy list (fax number entered twice).</p>
 </section>
 
 <section id="admin-stedi">

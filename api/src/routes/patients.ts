@@ -7,7 +7,7 @@ import { requireRole, requireUser } from '../auth.js';
 import { loadChart, can, balanceOf } from '../chart.js';
 import { saveDataUrl, readFileById } from '../storage.js';
 import { startLists } from '../meds.js';
-import { PAYERS, LANGS, addDays, today } from '../../../shared/psych.js';
+import { PAYERS, LANGS, addDays, today, DOC_CATS } from '../../../shared/psych.js';
 import { ymd, txt, uuid, Pid, Id, lockPatient, label } from './common.js';
 
 const STAFF = ['MD', 'NP', 'THER', 'FRONT', 'BILL'] as const;
@@ -107,6 +107,17 @@ export async function patientRoutes(app: FastifyInstance) {
     });
   });
 
+  /** Scanned or outside documents: official court and FMLA forms completed on paper, outside records, signed paper copies. */
+  app.post('/api/patients/:pid/documents', { ...editors, bodyLimit: 15 * 1024 * 1024 }, async (req) => {
+    const { pid } = Pid.parse(req.params);
+    const b = z.object({ title: z.string().trim().min(2, 'Name the document').max(120), category: z.enum(DOC_CATS), docDate: ymd.or(z.literal('')).default(''), dataUrl: z.string().max(14_500_000) }).parse(req.body);
+    return tx(async (c) => {
+      await lockPatient(c, pid);
+      const id = await saveDataUrl(c, pid, 'document', b.dataUrl, req.user!.id, { title: b.title, category: b.category, docDate: b.docDate });
+      await audit(c, req.actor, 'Document uploaded', `${b.category} · ${b.title}`, pid);
+      return { id };
+    });
+  });
   app.get('/api/files/:id', { preHandler: requireUser }, async (req, reply) => {
     const { id } = Id.parse(req.params);
     const meta = (await pool.query('SELECT kind FROM files WHERE id=$1', [id])).rows[0];

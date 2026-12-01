@@ -4,7 +4,7 @@ import type { Db } from './db.js';
 import { HttpError } from './db.js';
 import { cfg, isStaging } from './config.js';
 import { openSecret } from './localauth.js';
-import { qtyWords, fmtPhone } from '../../shared/drugs.js';
+import { qtyWords, fmtPhone, CS_BASIS } from '../../shared/drugs.js';
 
 /**
  * Faxing prescriptions to the pharmacy through Fax.Plus (https://apidoc.fax.plus).
@@ -107,10 +107,12 @@ export interface RxDoc {
   allergies: string;
   drug: string; strength: string; form: string; route: string; directions: string; quantity: string; unit: string; refills: string; daysSupply: number | null;
   indication: string; daw: boolean; note: string;
+  /** Schedule III–V written prescription (Texas): schedule, why it is on paper, waiver, intended use withheld, PMP check */
+  controlled?: { schedule: string; basis: string; waiverUntil: string; indicationWithheld: boolean; pmpCheckedAt: Date | null } | null;
   pharmacy: { name: string; addr: string; phone: string; fax: string } | null;
   /** Printed for a handwritten signature (then faxed by staff or given to the patient) instead of signed in the EHR */
   wet?: boolean;
-  prescriber: { name: string; cred: string; role: string; npi: string; license: string; delegating: string; signature: string };
+  prescriber: { name: string; cred: string; role: string; npi: string; license: string; delegating: string; signature: string; dea?: string };
   preparedBy: string; signedAt: Date; timeZone: string; reference: string; watermark: string;
 }
 const safe = (s: string) => String(s ?? '').normalize('NFC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
@@ -118,7 +120,7 @@ const usd = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(5, 7)}/${
 
 export async function rxPdf(o: RxDoc) {
   const doc = await PDFDocument.create();
-  doc.setTitle('Prescription'); doc.setProducer('Velox Wound Care EHR'); doc.setCreator('Velox Wound Care EHR');
+  doc.setTitle('Prescription'); doc.setProducer('Velox Psych EHR'); doc.setCreator('Velox Psych EHR');
   const f = await doc.embedFont(StandardFonts.Helvetica), b = await doc.embedFont(StandardFonts.HelveticaBold);
   const W = 612, H = 792, M = 54, page = doc.addPage([W, H]);
   let y = H - M;
@@ -132,9 +134,14 @@ export async function rxPdf(o: RxDoc) {
   const row = (k: string, v: string, size = 10) => { const L = wrap(v || '-', W - 2 * M - 120, size); L.forEach((l, i) => { if (i === 0) text(k, M, y, 9, b, rgb(0.25, 0.25, 0.25)); text(l, M + 120, y, size); y -= size + 3; }); y -= 2; };
 
   // practice: the clinic, the site where the prescription was issued
+  const cs = o.controlled;
   const title = o.wet ? 'PRESCRIPTION' : 'FAXED PRESCRIPTION';
   text(o.clinic.name, M, y, 15, b); text(title, W - M - b.widthOfTextAtSize(title, 12), y + 2, 12, b); y -= 15;
   text([o.clinic.addr, o.clinic.phone && 'Tel ' + o.clinic.phone, o.clinic.fax && 'Fax ' + fmtPhone(o.clinic.fax)].filter(Boolean).join('  ·  '), M, y, 9); y -= 10;
+  if (cs) {
+    y -= 4; page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 16, color: rgb(0.92, 0.92, 0.92) });
+    text(`SCHEDULE ${cs.schedule} CONTROLLED SUBSTANCE`, M + 6, y, 10, b); y -= 18;
+  }
   rule();
   const when = new Intl.DateTimeFormat('en-US', { timeZone: o.timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(o.signedAt);
   row('Date issued', when);
@@ -152,14 +159,16 @@ export async function rxPdf(o: RxDoc) {
   y -= 4;
   row('Directions (Sig)', [o.directions, o.route && `(${o.route})`].filter(Boolean).join(' '));
   row('Dispense', [qtyWords(o.quantity), o.unit].filter(Boolean).join(' ') + (o.daysSupply ? `  ·  ${o.daysSupply}-day supply` : ''));
-  row('Refills', o.refills ? qtyWords(o.refills) : '0 (zero)');
+  row('Refills', (o.refills && o.refills !== '0' ? qtyWords(o.refills) : '0 (zero)') + (cs ? '  ·  not to be filled or refilled more than 6 months after the date issued' : ''));
   row('Substitution', o.daw ? 'DISPENSE AS WRITTEN (brand medically necessary)' : 'Substitution permitted');
-  if (o.indication) row('For (indication)', o.indication);
+  if (cs) row('Intended use', cs.indicationWithheld ? "Withheld - not in the patient's best interest (Tex. Health & Safety Code 481.074(k))" : o.indication || '-');
+  else if (o.indication) row('For (indication)', o.indication);
   if (o.note) row('Note to pharmacy', o.note);
   y -= 4; rule();
 
   // prescriber, signature
   row('Prescriber', [o.prescriber.name, o.prescriber.cred].filter(Boolean).join(', '));
+  if (cs) row('DEA registration no.', o.prescriber.dea || '');
   if (o.prescriber.npi) row('NPI', o.prescriber.npi);
   if (o.prescriber.license) row(o.prescriber.role === 'NP' ? 'Prescriptive auth. no.' : 'Texas license no.', o.prescriber.license);
   if (o.prescriber.delegating) row('Delegating physician', o.prescriber.delegating);
@@ -176,14 +185,19 @@ export async function rxPdf(o: RxDoc) {
   page.drawLine({ start: { x: M + 120, y: y - 52 }, end: { x: M + 380, y: y - 52 }, thickness: o.wet ? 1 : 0.6 });
   if (o.wet) text('Date', M + 400, y - 30, 9, b, rgb(0.25, 0.25, 0.25)), page.drawLine({ start: { x: M + 430, y: y - 52 }, end: { x: W - M, y: y - 52 }, thickness: 1 });
   y -= 64;
-  wrap(o.wet ? `Valid only with the prescriber's handwritten signature above. Prepared ${when} in the Velox Wound Care EHR.`
-    : `Electronically signed by ${[o.prescriber.name, o.prescriber.cred].filter(Boolean).join(', ')} on ${when}, after re-entering their password. Faxed by the prescriber's office through the Velox Wound Care EHR.`, W - 2 * M - 120, 8)
+  wrap(o.wet ? `Valid only with the prescriber's handwritten signature above${cs ? ', signed on the date issued (21 CFR 1306.05)' : ''}. Prepared ${when} in the Velox Psych EHR.`
+    : `Electronically signed by ${[o.prescriber.name, o.prescriber.cred].filter(Boolean).join(', ')} on ${when}, after re-entering their password. Faxed by the prescriber's office through the Velox Psych EHR.`, W - 2 * M - 120, 8)
     .forEach((l) => { text(l, M + 120, y, 8, f, rgb(0.3, 0.3, 0.3)); y -= 10; });
   y -= 6; rule();
 
   // to the pharmacy
   if (o.pharmacy) row(o.wet ? 'Pharmacy' : 'Faxed to', [o.pharmacy.name, o.pharmacy.addr, o.pharmacy.phone && 'Tel ' + o.pharmacy.phone, o.pharmacy.fax && 'Fax ' + fmtPhone(o.pharmacy.fax)].filter(Boolean).join('  ·  '));
   else { row('Pharmacy', ' '); page.drawLine({ start: { x: M + 120, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.6 }); y -= 6; }
+  if (cs) {
+    const why = CS_BASIS.find(([k]) => k === cs.basis)?.[1] ?? cs.basis;
+    row('Written, not e-prescribed', why.replace(/§/g, 'Tex. Health & Safety Code ') + (cs.basis === 'waiver' && cs.waiverUntil ? ` - waiver valid through ${usd(cs.waiverUntil)}` : ''), 9);
+    if (cs.pmpCheckedAt) row('Texas PMP', `Checked by the prescriber's office on ${new Intl.DateTimeFormat('en-US', { timeZone: o.timeZone, dateStyle: 'medium' }).format(cs.pmpCheckedAt)}`, 9);
+  }
   if (o.wet) { // Texas: a faxed prescription must say it was faxed
     y -= 4;
     page.drawRectangle({ x: M + 120, y: y - 2, width: 9, height: 9, borderWidth: 0.8, borderColor: rgb(0, 0, 0) });

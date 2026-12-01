@@ -8,7 +8,9 @@ import { cfg } from '../config.js';
 import { sealSecret, verifyPassword } from '../localauth.js';
 import { loadMeds } from '../meds.js';
 import { getFax, allowedFaxModes, faxApi, destination, rxPdf, type FaxMode, type FaxSettings } from '../faxrx.js';
-import { controlledSchedule, e164, fmtPhone } from '../../../shared/drugs.js';
+import { controlledSchedule, e164, fmtPhone, pmpRequired, CS_BASIS, deaValid } from '../../../shared/drugs.js';
+import { PRACTICE, today } from '../../../shared/psych.js';
+import { practice } from './common.js';
 
 /**
  * Prescriptions faxed to the pharmacy (Fax.Plus). Clinical staff may prepare one; only the prescriber
@@ -32,8 +34,13 @@ const Rx = z.object({
   refills: z.string().trim().regex(/^(\d|1[0-1])?$/, 'Refills: 0 to 11').default('0'), daysSupply: z.coerce.number().int().min(1).max(365).nullable().default(null),
   indication: t(200), daw: z.boolean().default(false), note: t(300), pharmacyId: z.string().uuid('Choose the pharmacy').or(z.literal('')).default(''), setPreferred: z.boolean().default(false),
   delivery: z.enum(['faxplus', 'paper']).default('faxplus'),
-  prescriberId: z.string().uuid('Choose the prescriber'), notControlled: z.literal(true, { message: 'Confirm that this is not a controlled substance.' }),
-});
+  prescriberId: z.string().uuid('Choose the prescriber'),
+  // the prescriber's answer: not controlled, or its DEA schedule (checked against the drug name too)
+  schedule: z.enum(['none', 'II', 'III', 'IV', 'V'], { message: 'Say whether this is a controlled substance.' }).optional(),
+  notControlled: z.boolean().optional(),
+  csBasis: z.string().max(20).default(''), pmpChecked: z.boolean().default(false), indicationWithheld: z.boolean().default(false),
+}).transform((b) => ({ ...b, schedule: b.schedule ?? (b.notControlled ? 'none' as const : undefined) }))
+  .refine((b) => b.schedule, { message: 'Say whether this is a controlled substance.', path: ['schedule'] });
 
 const addr = (r: { street?: string; city?: string; state?: string; zip?: string }) => [r.street, [r.city, r.state].filter(Boolean).join(', ') + (r.zip ? ' ' + r.zip : '')].filter((x) => x && x.trim()).join(', ');
 const pharmacyOut = (r: any) => ({ id: r.id, name: r.name, street: r.street, city: r.city, state: r.state, zip: r.zip, phone: r.phone, fax: r.fax, faxShown: fmtPhone(r.fax), ncpdp: r.ncpdp, note: r.note, active: r.active, addr: addr(r) });
@@ -45,7 +52,14 @@ async function confirmPassword(userId: string, pw: string | undefined) {
   // single sign-on accounts without a local password: the current session is the authentication
 }
 function guardControlled(drug: string) {
-  if (controlledSchedule(drug)) throw new HttpError(400, `${drug} looks like a controlled substance. In Texas controlled substances must be e-prescribed (DoseSpot with EPCS); they can't be faxed.`);
+  if (controlledSchedule(drug)) throw new HttpError(400, `${drug} looks like a controlled substance. Controlled substances can't be signed and faxed from the EHR: e-prescribe them in DoseSpot (EPCS), or print a Schedule III–V prescription for an ink signature when Texas allows a written one.`);
+}
+const CII_MSG = 'Schedule II drugs (stimulants such as Adderall, Vyvanse, methylphenidate; opioids) can\'t be printed from the EHR. In Texas a written Schedule II prescription must be on an official Texas State Board of Pharmacy prescription form, so e-prescribe it in DoseSpot (EPCS) or use your official form.';
+/** Which schedule applies: the prescriber's answer, checked against the drug name. */
+function scheduleOf(b: { drug: string; schedule?: string }) {
+  const detected = controlledSchedule(b.drug), said = b.schedule === 'none' ? '' : (b.schedule ?? '');
+  if (detected && !said) throw new HttpError(400, `${b.drug} is a Schedule ${detected} controlled substance. Choose its schedule.`);
+  return said || detected;
 }
 async function needMode(db: Db) {
   const s = await getFax(db);
@@ -58,8 +72,8 @@ async function buildPdf(c: Db, r: any, signedAt: Date, mode: FaxMode | 'manual',
   // one at a time: c may be a transaction's client
   const p = await c.query("SELECT first_name, last_name, to_char(dob,'YYYY-MM-DD') dob, addr, phone, nka, is_demo FROM patients WHERE id=$1", [r.patient_id]);
   const al = await c.query("SELECT allergen, reaction FROM patient_allergies WHERE patient_id=$1 AND status='active' ORDER BY allergen", [r.patient_id]);
-  const clinic = await c.query("SELECT value FROM settings WHERE key='clinic'");
-  const pr = await c.query('SELECT u.name, u.cred, u.role, u.npi, e.signature, e.license_no, e.delegating_md FROM users u LEFT JOIN erx_prescribers e ON e.user_id=u.id WHERE u.id=$1', [r.prescriber_id]);
+  const clinic = { rows: [await practice(c)] as any[] };
+  const pr = await c.query("SELECT u.name, u.cred, u.role, u.npi, e.signature, e.license_no, e.delegating_md, e.dea_number, to_char(e.eprx_waiver_until,'YYYY-MM-DD') waiver FROM users u LEFT JOIN erx_prescribers e ON e.user_id=u.id WHERE u.id=$1", [r.prescriber_id]);
   const ph = r.pharmacy_id ? await c.query('SELECT * FROM pharmacies WHERE id=$1', [r.pharmacy_id]) : { rows: [] as any[] };
   const prep = await c.query('SELECT name, cred FROM users WHERE id=$1', [r.prepared_by]);
   const P = p.rows[0], C = clinic.rows[0]?.value ?? {}, U = pr.rows[0], F = ph.rows[0], fs = await getFax(c);
@@ -68,12 +82,13 @@ async function buildPdf(c: Db, r: any, signedAt: Date, mode: FaxMode | 'manual',
   const wet = r.channel === 'paper';
   const watermark = preview ? 'DRAFT - NOT SIGNED' : P.is_demo ? 'SAMPLE PATIENT - NOT VALID' : wet ? '' : mode === 'practice' ? 'PRACTICE - NOT VALID' : mode === 'test' ? 'TEST - NOT VALID' : '';
   return rxPdf({
-    clinic: { name: C.name || 'Velox Medical Center', addr: C.addr || '', phone: C.phone || '', fax: fs.from },
+    clinic: { name: C.dba || PRACTICE.dba, addr: C.addr || PRACTICE.addr, phone: C.phone || PRACTICE.phone, fax: fs.from || C.fax || PRACTICE.fax },
     patient: { name: `${P.first_name} ${P.last_name}`, dob: P.dob, addr: P.addr, phone: P.phone }, allergies: A,
     drug: r.drug, strength: r.strength, form: r.form, route: r.route, directions: r.directions, quantity: r.quantity, unit: r.unit, refills: r.refills, daysSupply: r.days_supply,
     indication: r.indication, daw: r.daw, note: r.pharmacy_note,
+    controlled: r.schedule ? { schedule: r.schedule, basis: r.cs_basis, waiverUntil: U.waiver ?? '', indicationWithheld: r.indication_withheld, pmpCheckedAt: r.pmp_checked_at } : null,
     pharmacy: F ? { name: F.name, addr: addr(F), phone: F.phone, fax: F.fax } : null, wet,
-    prescriber: { name: U.name, cred: U.cred, role: U.role, npi: U.npi, license: U.license_no ?? '', delegating: U.delegating_md ?? '', signature: preview ? '' : U.signature ?? '' },
+    prescriber: { name: U.name, cred: U.cred, role: U.role, npi: U.npi, license: U.license_no ?? '', delegating: U.delegating_md ?? '', signature: preview ? '' : U.signature ?? '', dea: r.schedule ? U.dea_number ?? '' : '' },
     preparedBy: prepared, signedAt, timeZone: cfg.CLINIC_TZ, reference: String(r.id).slice(0, 8).toUpperCase(), watermark,
   });
 }
@@ -114,6 +129,26 @@ async function checkFax(rid: string) {
       await audit(c, { id: null, name: 'Fax.Plus', role: '', ip: '' } as any, st.status === 'sent' ? 'Prescription fax delivered' : 'Prescription fax failed', `${r.drug}${st.error ? ' · ' + st.error : ''}`, r.patient_id);
     });
   } catch { /* checked again next time */ }
+}
+
+/** Texas and DEA rules for a written Schedule III–V prescription (Health & Safety Code §§481.074(k), 481.0755; 21 CFR 1306.05). */
+async function checkControlled(c: Db, pid: string, b: any, sch: string) {
+  const miss: string[] = [];
+  const e = (await c.query("SELECT dea_number, dea_expires, to_char(eprx_waiver_until,'YYYY-MM-DD') waiver FROM erx_prescribers WHERE user_id=$1", [b.prescriberId])).rows[0];
+  if (!e?.dea_number) throw new HttpError(400, "The prescriber's DEA number isn't on file. An administrator adds it in Settings → e-Prescribing → the prescriber.");
+  if (!deaValid(e.dea_number)) throw new HttpError(400, "The prescriber's DEA number on file isn't valid. Check it in Settings → e-Prescribing.");
+  if (e.dea_expires && new Date(e.dea_expires) < new Date(new Date().toDateString())) throw new HttpError(400, "The prescriber's DEA registration on file has expired.");
+  if (!CS_BASIS.some(([k]) => k === b.csBasis)) throw new HttpError(400, 'Choose why this controlled substance is written on paper instead of e-prescribed (Texas requires e-prescribing unless an exception applies).');
+  if (b.csBasis === 'waiver' && !(e.waiver && e.waiver >= today())) throw new HttpError(400, "No current Texas e-prescribing waiver is on file for this prescriber. Add the waiver's expiration date in Settings → e-Prescribing, or choose another reason.");
+  const p = (await c.query('SELECT addr, dob FROM patients WHERE id=$1', [pid])).rows[0];
+  if (!String(p?.addr ?? '').trim()) miss.push("the patient's address (Demographics)");
+  if (!p?.dob) miss.push("the patient's date of birth");
+  if (!b.indication && !b.indicationWithheld) miss.push('the intended use (or check that it is withheld in the patient\'s best interest)');
+  if (!/^\d{1,4}$/.test(b.quantity)) miss.push('a whole-number quantity');
+  if (Number(b.refills || 0) > 5) throw new HttpError(400, 'Schedule III–V prescriptions may have at most 5 refills, within 6 months of the date issued.');
+  if (pmpRequired(b.drug) && !b.pmpChecked) throw new HttpError(400, `Texas requires checking the Prescription Monitoring Program before prescribing ${b.drug}. Check the PMP, then confirm it.`);
+  if (miss.length) throw new HttpError(400, `A written controlled-substance prescription needs ${miss.join(', ')}.`);
+  if (!b.pharmacyId && b.csBasis === 'outofstate') throw new HttpError(400, 'Choose the out-of-state pharmacy.');
 }
 
 export async function faxRxRoutes(app: FastifyInstance) {
@@ -165,7 +200,9 @@ export async function faxRxRoutes(app: FastifyInstance) {
   app.post('/api/patients/:pid/faxrx', clinical, async (req) => {
     const { pid } = req.params as { pid: string };
     const b = Rx.parse(req.body);
-    guardControlled(b.drug);
+    const sch = scheduleOf(b);
+    if (sch === 'II') throw new HttpError(400, CII_MSG);
+    if (sch && b.delivery !== 'paper') throw new HttpError(400, 'Controlled substances are printed for the prescriber\'s ink signature, not signed and faxed from the EHR (DEA requires a manual signature on a paper or faxed prescription).');
     const paper = b.delivery === 'paper';
     const s = paper ? null : await needMode(pool);
     if (!paper && !b.pharmacyId) throw new HttpError(400, 'Choose the pharmacy to fax it to.');
@@ -177,10 +214,13 @@ export async function faxRxRoutes(app: FastifyInstance) {
       if (!pr) throw new HttpError(400, 'Choose an active physician or nurse practitioner as the prescriber.');
       const ph = b.pharmacyId ? (await c.query('SELECT * FROM pharmacies WHERE id=$1 AND active', [b.pharmacyId])).rows[0] : null;
       if (b.pharmacyId && !ph) throw new HttpError(400, 'Choose the pharmacy.');
-      const r = (await c.query(`INSERT INTO prescriptions(patient_id,channel,prescriber_id,prescriber_name,drug,strength,form,route,rxcui,directions,quantity,unit,refills,days_supply,indication,daw,pharmacy_note,pharmacy_id,pharmacy,pharmacy_fax,prepared_by,status,fax_mode)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'Draft',$22) RETURNING *`,
-        [pid, paper ? 'paper' : 'fax', b.prescriberId, [pr.name, pr.cred].filter(Boolean).join(', '), b.drug, b.strength, b.form, b.route, b.rxcui, b.directions, b.quantity, b.unit, b.refills || '0', b.daysSupply, b.indication, b.daw, b.note,
-          ph?.id ?? null, ph?.name ?? '', ph?.fax ?? '', req.user!.id, paper ? 'manual' : s!.mode])).rows[0];
+      if (sch) await checkControlled(c, pid, b, sch);
+      const r = (await c.query(`INSERT INTO prescriptions(patient_id,channel,prescriber_id,prescriber_name,drug,strength,form,route,rxcui,directions,quantity,unit,refills,days_supply,indication,daw,pharmacy_note,pharmacy_id,pharmacy,pharmacy_fax,prepared_by,status,fax_mode,
+          schedule,cs_basis,indication_withheld,pmp_checked_at,pmp_checked_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'Draft',$22,$23,$24,$25,$26,$27) RETURNING *`,
+        [pid, paper ? 'paper' : 'fax', b.prescriberId, [pr.name, pr.cred].filter(Boolean).join(', '), b.drug, b.strength, b.form, b.route, b.rxcui, b.directions, b.quantity, b.unit, b.refills || '0', b.daysSupply,
+          sch && b.indicationWithheld ? '' : b.indication, b.daw, b.note, ph?.id ?? null, ph?.name ?? '', ph?.fax ?? '', req.user!.id, paper ? 'manual' : s!.mode,
+          sch, sch ? b.csBasis : '', !!sch && b.indicationWithheld, sch && b.pmpChecked ? new Date() : null, sch && b.pmpChecked ? req.user!.id : null])).rows[0];
       if (b.setPreferred && ph) await c.query('UPDATE patients SET pharmacy_id=$2 WHERE id=$1', [pid, ph.id]);
       if (paper) {
         // printed now: the document is kept and the prescription locked, so the paper matches the record
@@ -188,7 +228,7 @@ export async function faxRxRoutes(app: FastifyInstance) {
         const { pdf, sha256 } = await buildPdf(c, r, at, 'manual', false);
         await c.query("UPDATE prescriptions SET status='Printed', printed_at=$2, printed_by=$3 WHERE id=$1", [r.id, at, req.user!.id]);
         await c.query('INSERT INTO prescription_pdfs(prescription_id,pdf,sha256) VALUES ($1,$2,$3)', [r.id, pdf, sha256]);
-        await audit(c, req.actor, 'Prescription printed for signature', `${b.drug} ${b.strength} · qty ${b.quantity} · prescriber ${pr.name}${ph ? ' · ' + ph.name : ''} · PDF sha256 ${sha256.slice(0, 16)}`, pid);
+        await audit(c, req.actor, sch ? 'Controlled substance prescription printed for signature' : 'Prescription printed for signature', `${b.drug} ${b.strength}${sch ? ` · Schedule ${sch} · ${CS_BASIS.find(([k]) => k === b.csBasis)?.[0] ?? ''}${b.pmpChecked ? ' · PMP checked' : ''}` : ''} · qty ${b.quantity} · prescriber ${pr.name}${ph ? ' · ' + ph.name : ''} · PDF sha256 ${sha256.slice(0, 16)}`, pid);
       } else {
         await audit(c, req.actor, 'Prescription written (to fax)', `${b.drug} ${b.strength} · qty ${b.quantity} · ${ph.name} · prescriber ${pr.name}${b.prescriberId === req.user!.id ? '' : ' (waiting for signature)'}`, pid);
       }

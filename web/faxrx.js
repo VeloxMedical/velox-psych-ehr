@@ -1,5 +1,5 @@
 /* Faxed prescriptions (Fax.Plus): write one on the Medications tab, the prescriber signs with their
-   password and saved signature, the EHR faxes the signed PDF to the pharmacy. Non-controlled drugs only. */
+   password and saved signature, the EHR faxes the signed PDF to the pharmacy. Fax.Plus: non-controlled drugs only. Schedule III–V: printed for an ink signature with the Texas-required elements; Schedule II never. */
 import * as D from '/shared/drugs.js';
 
 export function faxrx(h, m) {
@@ -60,10 +60,9 @@ export function faxrx(h, m) {
       <fieldset style="margin-bottom:10px"><legend>How will it reach the pharmacy?</legend>
         ${dv('faxplus', 'Fax it through Fax.Plus ' + banner(), fx ? `${isRx() ? 'You sign' : 'The prescriber signs'} in the EHR with a password; the EHR faxes it and tracks delivery.` : 'Not turned on (Settings → Faxed prescriptions).', fx, !fx)}
         ${dv('paper', 'Print it for an ink signature', 'Download the prescription, the prescriber signs it by hand, then you fax it yourself or give it to the patient, and record that here.', !fx, false)}
-        ${ds ? `<div class="acts" style="margin:6px 0 0 24px"><button type="button" class="btn sm" data-act="mdPrescribe">e-Prescribe in DoseSpot instead</button> <span class="sub">Required for controlled substances.</span></div>` : '<p class="sub" style="margin:6px 0 0 24px">Controlled substances must be e-prescribed through DoseSpot (Texas requires it).</p>'}
+        ${ds ? `<div class="acts" style="margin:6px 0 0 24px"><button type="button" class="btn sm" data-act="mdPrescribe">e-Prescribe in DoseSpot instead</button> <span class="sub">The normal way for controlled substances (EPCS).</span></div>` : '<p class="sub" style="margin:6px 0 0 24px">Controlled substances are normally e-prescribed through DoseSpot (Texas requires it unless an exception applies).</p>'}
       </fieldset>
-      <p class="sub">Faxed and printed prescriptions are for drugs that are <b>not controlled substances</b>.</p>
-      <label style="position:relative">Medication *<input name="mm_name" maxlength="200" autocomplete="off" placeholder="Type to search: cephalexin, mupirocin, metformin…"><input type="hidden" name="mm_rxcui"><div id="mmres" class="pick" hidden></div></label>
+      <label style="position:relative">Medication *<input name="mm_name" maxlength="200" autocomplete="off" placeholder="Type to search: sertraline, hydroxyzine, trazodone…"><input type="hidden" name="mm_rxcui"><div id="mmres" class="pick" hidden></div></label>
       <div id="mmstr" class="chips" hidden></div><div id="fxctl"></div>
       <div class="fr">${INP('mm_str', '', 'Strength', 'text', 'maxlength="60" placeholder="500 mg"')}${selOther('mm_form', D.FORMS, '', 'Form')}${selOther('mm_route', D.ROUTES, '', 'Route')}</div>
       <div class="fr">${INP('mm_dir', '', 'Directions (Sig) *', 'text', 'maxlength="500" placeholder="Take 1 capsule by mouth 4 times daily for 10 days"')}<label class="ck" style="align-self:end"><input type="checkbox" name="mm_prn"> As needed</label></div>
@@ -74,7 +73,8 @@ export function faxrx(h, m) {
       <div class="fr"><label><span id="fxphl">Pharmacy *</span><select name="fx_ph">${phOptions(S.md.pharmacyId)}</select></label>${SEL('fx_pres', pres, pres.some(([k]) => k === mine) ? mine : '', 'Prescriber *')}</div>
       <div class="acts"><button type="button" class="btn sm" data-act="fxPhNew">Add a pharmacy</button><label class="ck"><input type="checkbox" name="fx_pref" ${S.md.pharmacyId ? '' : 'checked'}> Make it the patient's pharmacy</label></div>
       <div id="fxphnew"></div>
-      <label class="ck" style="margin-top:8px"><input type="checkbox" name="fx_notc"> This is <b>not</b> a controlled substance (Schedule II–V)</label>
+      <div class="fr" style="margin-top:8px">${SEL('fx_sch', [['', '— choose —'], ['none', 'No — not a controlled substance'], ['III', 'Yes — Schedule III'], ['IV', 'Yes — Schedule IV'], ['V', 'Yes — Schedule V'], ['II', 'Yes — Schedule II']], '', 'Controlled substance? *')}</div>
+      <div id="fxcs"></div>
       <div id="mmwarn"></div>
       <div class="acts end"><button class="btn" data-act="closeModal">Cancel</button><button class="btn p" data-act="fxSave" id="fxgo"></button></div>`);
     dvChanged();
@@ -100,7 +100,8 @@ export function faxrx(h, m) {
     directions: [V('mm_dir'), $('[name="mm_prn"]')?.checked && !/as needed/i.test(V('mm_dir')) ? 'as needed' : ''].filter(Boolean).join(' '),
     quantity: V('fx_qty'), unit: valOther('fx_unit'), refills: V('fx_ref'), daysSupply: V('fx_days') ? Number(V('fx_days')) : null, indication: valOther('mm_ind'),
     daw: !!$('[name="fx_daw"]')?.checked, note: V('fx_note'), pharmacyId: V('fx_ph'), setPreferred: !!$('[name="fx_pref"]')?.checked,
-    prescriberId: ((h.users() || []).find((u) => u.name === V('fx_pres')) || {}).id, notControlled: !!$('[name="fx_notc"]')?.checked, delivery: dvOf(),
+    prescriberId: ((h.users() || []).find((u) => u.name === V('fx_pres')) || {}).id, schedule: V('fx_sch') || undefined, delivery: dvOf(),
+    csBasis: V('fx_basis'), pmpChecked: !!$('[name="fx_pmp"]')?.checked, indicationWithheld: !!$('[name="fx_iw"]')?.checked,
   });
   // controlled-substance notice as the name is typed or picked
   document.addEventListener('input', (e) => { if (e.target.name === 'mm_name' && $('#fxctl')) ctlNote(); });
@@ -114,7 +115,30 @@ export function faxrx(h, m) {
     sel.value = u; const box = $('[name="fx_unit_o"]'); if (box) box.hidden = true;
   }
   document.addEventListener('change', (e) => { if (e.target.name === 'fx_unit') e.target.dataset.touched = '1'; });
-  function ctlNote() { const s = D.controlledSchedule(V('mm_name')); $('#fxctl').innerHTML = s ? '<div class="msg r">This looks like a <b>controlled substance</b>. It can\'t be faxed: in Texas controlled substances must be e-prescribed through DoseSpot (EPCS).</div>' : ''; }
+  /** The schedule follows the drug name; controlled substances get the Texas written-prescription panel. */
+  function ctlNote() {
+    const s = D.controlledSchedule(V('mm_name')), sel = $('[name="fx_sch"]');
+    if (sel && s && sel.value !== s) sel.value = s;
+    $('#fxctl').innerHTML = s ? `<div class="msg y">This is a <b>Schedule ${s} controlled substance</b>.</div>` : '';
+    csPanel();
+  }
+  function csPanel() {
+    const box = $('#fxcs'); if (!box) return;
+    const sch = V('fx_sch'), cs = ['III', 'IV', 'V'].includes(sch), fp = $('[name="fx_dv"][value="faxplus"]'), go = $('#fxgo');
+    if (fp) { fp.disabled = cs || sch === 'II' || !S.faxS?.enabled; if (cs && fp.checked) { $('[name="fx_dv"][value="paper"]').checked = true; dvChanged(); } }
+    if (go) go.disabled = sch === 'II';
+    if (sch === 'II') { box.innerHTML = '<div class="msg r"><b>Schedule II can\'t be printed from the EHR.</b> In Texas a written Schedule II prescription (stimulants such as Adderall, Vyvanse or methylphenidate, and opioids) must be on an official Texas State Board of Pharmacy prescription form. E-prescribe it in DoseSpot (EPCS), or write it on your official form.</div>'; return; }
+    if (!cs) { box.innerHTML = ''; return; }
+    if (box.dataset.sch === sch && box.innerHTML) return;
+    box.dataset.sch = sch;
+    const pmp = D.pmpRequired(V('mm_name'));
+    box.innerHTML = `<div class="card" style="margin:8px 0;padding:12px"><b>Written Schedule ${sch} prescription (Texas)</b>
+      <p class="sub" style="margin:4px 0 8px">It's printed for the prescriber's <b>ink signature on the date issued</b>, then faxed to the pharmacy or given to the patient. The printout includes everything Texas and the DEA require: the patient's name, address and date of birth; drug, strength, dosage form, directions; quantity in numbers and words; refills (at most 5, within 6 months); intended use; and the prescriber's name, address, phone and DEA number.</p>
+      ${SEL('fx_basis', [['', '— choose —'], ...D.CS_BASIS], '', 'Why it is written instead of e-prescribed *')}
+      <label class="ck" style="margin-top:8px"><input type="checkbox" name="fx_pmp"> <span>I checked the Texas Prescription Monitoring Program (PMP AWARxE) for this patient${pmp ? ' — <b>required for this drug</b>' : ''}</span></label>
+      <label class="ck"><input type="checkbox" name="fx_iw"> <span>Leave the intended use off — stating it isn't in the patient's best interest</span></label></div>`;
+  }
+  document.addEventListener('change', (e) => { if (e.target.name === 'fx_sch' && $('#fxcs')) { $('#fxcs').dataset.sch = ''; csPanel(); } });
 
   /* ---------------------------------------------------------------- sign */
   function sigPad() {
@@ -147,7 +171,7 @@ export function faxrx(h, m) {
     if (!isAdmin() || !S.faxAdmin) return '';
     const s = S.faxAdmin.settings, L = S.faxAdmin.pharmacies || [];
     return `<div class="card" style="margin-top:16px"><div class="top" style="margin:0"><h2 style="margin:0">Faxed prescriptions (Fax.Plus)</h2><div class="acts"><button class="btn sm" data-act="fxSetEdit">Connection</button><button class="btn sm" data-act="fxPhAdd">Add pharmacy</button></div></div>
-      <p class="sub">${esc(MODE_L[s.mode])}${s.fromShown ? ' · sent from ' + esc(s.fromShown) : ''}${s.mode === 'test' ? ' · test number ' + esc(s.testToShown) : ''}${s.updatedAt ? ` · changed ${fmtTS(s.updatedAt)} by ${esc(s.updatedBy || '')}` : ''}. ${S.faxAdmin.sent30} delivered in the last 30 days. Non-controlled drugs only. <a href="/help.html#faxrx" target="_blank" rel="noopener">Set-up guide</a></p>
+      <p class="sub">${esc(MODE_L[s.mode])}${s.fromShown ? ' · sent from ' + esc(s.fromShown) : ''}${s.mode === 'test' ? ' · test number ' + esc(s.testToShown) : ''}${s.updatedAt ? ` · changed ${fmtTS(s.updatedAt)} by ${esc(s.updatedBy || '')}` : ''}. ${S.faxAdmin.sent30} delivered in the last 30 days. Fax.Plus: non-controlled drugs only; Schedule III–V are printed for an ink signature. <a href="/help.html#faxrx" target="_blank" rel="noopener">Set-up guide</a></p>
       <div class="scroll"><table class="stack"><thead><tr><th>Pharmacy</th><th>Address</th><th>Phone</th><th>Fax</th><th></th></tr></thead><tbody>${L.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.active ? '' : ' ' + tag('Inactive', '')}</td><td>${esc(x.addr || '—')}</td><td>${esc(x.phone || '—')}</td><td class="nw">${esc(x.faxShown)}</td><td class="num"><button class="btn sm" data-act="fxPhEdit" data-id="${esc(x.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="5" class="sub">No pharmacies yet. They can also be added while writing a prescription.</td></tr>'}</tbody></table></div></div>`;
   }
   const reloadAdmin = async () => { if (!isAdmin()) return; const [a, p] = await Promise.all([api('GET', '/api/admin/fax'), api('GET', '/api/pharmacies?all=1')]); S.faxAdmin = { ...a, pharmacies: p }; };
@@ -159,11 +183,17 @@ export function faxrx(h, m) {
     fxSave: async (t) => {
       const b = body();
       if (!b.drug) { toast('Enter the medication'); return; }
-      if (D.controlledSchedule(b.drug)) { toast('Controlled substances must be e-prescribed through DoseSpot'); return; }
       if (!b.directions || !b.quantity) { toast('Enter the directions and the quantity'); return; }
+      if (!b.schedule) { toast('Say whether it is a controlled substance'); return; }
+      if (b.schedule === 'II') { toast('Schedule II must be e-prescribed in DoseSpot or written on an official Texas form'); return; }
+      if (['III', 'IV', 'V'].includes(b.schedule)) {
+        if (!b.csBasis) { toast('Choose why it is written instead of e-prescribed'); return; }
+        if (Number(b.refills) > 5) { toast('Schedule III–V: at most 5 refills'); return; }
+        if (D.pmpRequired(b.drug) && !b.pmpChecked) { toast('Check the Texas PMP first, then confirm it'); return; }
+        if (!b.indication && !b.indicationWithheld) { toast('Enter the intended use, or check that it is left off'); return; }
+      }
       if (!b.prescriberId) { toast('Choose the prescriber'); return; }
       if (!b.pharmacyId && b.delivery !== 'paper') { toast('Choose the pharmacy to fax it to'); return; }
-      if (!b.notControlled) { toast('Confirm that it is not a controlled substance'); return; }
       if (!t.dataset.force) {
         const med = { name: b.drug, strength: b.strength, rxcui: b.rxcui };
         const w = [...D.allergyConflicts(S.md.allergies, med).map((c) => `The patient is allergic to <b>${esc(c.allergen)}</b> (${esc(c.why)}).`), ...D.duplicates(S.md.meds, med).map((d) => `<b>${esc(d.name)}</b> is already on the medication list.`)];
@@ -174,7 +204,7 @@ export function faxrx(h, m) {
       if (b.delivery === 'paper') {
         closeModal(); render();
         const a = document.createElement('a'); a.href = `/api/prescriptions/${r.id}/pdf?download=1`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
-        toast('Printed. The prescriber signs it in ink; fax it or give it to the patient, then select Record as sent.'); return;
+        toast(b.schedule && b.schedule !== 'none' ? 'Printed. The prescriber signs it in ink today; fax it to the pharmacy or give it to the patient, then select Record as sent.' : 'Printed. The prescriber signs it in ink; fax it or give it to the patient, then select Record as sent.'); return;
       }
       if (b.prescriberId === me()?.id) signDialog(rxOf(r.id)); else { closeModal(); render(); toast(`Saved. ${V('fx_pres') || 'The prescriber'} signs it from the patient's Medications tab.`); }
     },

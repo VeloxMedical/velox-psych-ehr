@@ -60,7 +60,7 @@ async function confirmPassword(userId: string, pw: string | undefined) {
 }
 
 async function prescriberRow(db: Db, userId: string) {
-  return (await db.query(`SELECT u.id, u.name, u.role, u.npi, u.active, p.dosespot_user_id, p.dea_number, to_char(p.dea_expires,'YYYY-MM-DD') dea_expires, to_char(p.idp_done_on,'YYYY-MM-DD') idp_done_on, coalesce(p.epcs_status,'none') epcs_status, coalesce(p.license_no,'') license_no, coalesce(p.delegating_md,'') delegating_md, (coalesce(p.signature,'') <> '') has_signature
+  return (await db.query(`SELECT u.id, u.name, u.role, u.npi, u.active, p.dosespot_user_id, p.dea_number, to_char(p.dea_expires,'YYYY-MM-DD') dea_expires, to_char(p.idp_done_on,'YYYY-MM-DD') idp_done_on, coalesce(p.epcs_status,'none') epcs_status, coalesce(p.license_no,'') license_no, coalesce(p.delegating_md,'') delegating_md, to_char(p.eprx_waiver_until,'YYYY-MM-DD') eprx_waiver_until, (coalesce(p.signature,'') <> '') has_signature
     FROM users u LEFT JOIN erx_prescribers p ON p.user_id=u.id WHERE u.id=$1`, [userId])).rows[0];
 }
 const deaCurrent = (r: any) => !!r?.dea_number && (!r.dea_expires || r.dea_expires >= new Date().toISOString().slice(0, 10));
@@ -260,7 +260,7 @@ export async function erxRoutes(app: FastifyInstance) {
   /* ------------------------------------------------------------ settings and prescribers (administrators) */
   app.get('/api/admin/erx', { preHandler: requireAdmin }, async () => {
     const s = await getErx(pool);
-    const list = (await pool.query(`SELECT u.id, u.name, u.cred, u.role, u.npi, u.active, p.dosespot_user_id, p.dea_number, to_char(p.dea_expires,'YYYY-MM-DD') dea_expires, to_char(p.idp_done_on,'YYYY-MM-DD') idp_done_on, coalesce(p.epcs_status,'none') epcs_status, coalesce(p.license_no,'') license_no, coalesce(p.delegating_md,'') delegating_md, (coalesce(p.signature,'') <> '') has_signature
+    const list = (await pool.query(`SELECT u.id, u.name, u.cred, u.role, u.npi, u.active, p.dosespot_user_id, p.dea_number, to_char(p.dea_expires,'YYYY-MM-DD') dea_expires, to_char(p.idp_done_on,'YYYY-MM-DD') idp_done_on, coalesce(p.epcs_status,'none') epcs_status, coalesce(p.license_no,'') license_no, coalesce(p.delegating_md,'') delegating_md, to_char(p.eprx_waiver_until,'YYYY-MM-DD') eprx_waiver_until, (coalesce(p.signature,'') <> '') has_signature
       FROM users u LEFT JOIN erx_prescribers p ON p.user_id=u.id WHERE u.role IN ('MD','NP') AND (u.active OR p.user_id IS NOT NULL) ORDER BY u.active DESC, u.name`)).rows;
     const log = (await pool.query(`SELECT l.user_id, l.action, l.by_name, l.by_registrant, l.round, l.note, l.at FROM epcs_access_log l ORDER BY l.at DESC LIMIT 300`)).rows;
     return {
@@ -287,7 +287,7 @@ export async function erxRoutes(app: FastifyInstance) {
   app.put('/api/admin/erx/prescribers/:uid', { preHandler: requireAdmin }, async (req) => {
     const { uid } = req.params as { uid: string };
     const b = z.object({ dosespotUserId: z.string().trim().regex(/^\d{0,12}$/, 'The DoseSpot clinician ID is a number').default(''), deaNumber: z.string().trim().toUpperCase().default(''),
-      deaExpires: ymd.or(z.literal('')).default(''), idpDoneOn: ymd.or(z.literal('')).default(''), licenseNo: t(40), delegatingMd: t(300) }).parse(req.body);
+      deaExpires: ymd.or(z.literal('')).default(''), idpDoneOn: ymd.or(z.literal('')).default(''), licenseNo: t(40), delegatingMd: t(300), eprxWaiverUntil: ymd.or(z.literal('')).default('') }).parse(req.body);
     if (b.deaNumber && !validDea(b.deaNumber)) throw new HttpError(400, 'That DEA number is not valid (2 letters and 7 digits, with a check digit).');
     await tx(async (c) => {
       const u = (await c.query("SELECT name, role FROM users WHERE id=$1", [uid])).rows[0];
@@ -296,9 +296,9 @@ export async function erxRoutes(app: FastifyInstance) {
       const old = (await c.query('SELECT dea_number, epcs_status FROM erx_prescribers WHERE user_id=$1 FOR UPDATE', [uid])).rows[0];
       // A changed DEA number ends controlled-substance access until it is approved again
       const reset = old && old.dea_number && old.dea_number !== b.deaNumber && old.epcs_status !== 'none';
-      await c.query(`INSERT INTO erx_prescribers(user_id,dosespot_user_id,dea_number,dea_expires,idp_done_on,updated_by,updated_at,license_no,delegating_md) VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8)
-        ON CONFLICT (user_id) DO UPDATE SET dosespot_user_id=$2, dea_number=$3, dea_expires=$4, idp_done_on=$5, updated_by=$6, updated_at=now(), license_no=$7, delegating_md=$8${reset ? ", epcs_status='revoked'" : ''}`,
-        [uid, b.dosespotUserId || null, b.deaNumber, b.deaExpires || null, b.idpDoneOn || null, req.user!.id, b.licenseNo, b.delegatingMd]);
+      await c.query(`INSERT INTO erx_prescribers(user_id,dosespot_user_id,dea_number,dea_expires,idp_done_on,updated_by,updated_at,license_no,delegating_md,eprx_waiver_until) VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8,$9)
+        ON CONFLICT (user_id) DO UPDATE SET dosespot_user_id=$2, dea_number=$3, dea_expires=$4, idp_done_on=$5, updated_by=$6, updated_at=now(), license_no=$7, delegating_md=$8, eprx_waiver_until=$9${reset ? ", epcs_status='revoked'" : ''}`,
+        [uid, b.dosespotUserId || null, b.deaNumber, b.deaExpires || null, b.idpDoneOn || null, req.user!.id, b.licenseNo, b.delegatingMd, b.eprxWaiverUntil || null]);
       if (reset) await logEpcs(c, uid, 'revoke', req.user!, false, 'DEA number changed');
       await audit(c, req.actor, 'Prescriber e-prescribing details changed', `${u.name}${b.dosespotUserId ? ' · DoseSpot ' + b.dosespotUserId : ''}${b.deaNumber ? ' · DEA ' + b.deaNumber.slice(0, 2) + '•••••' + b.deaNumber.slice(-2) : ''}${reset ? ' · controlled-substance access ended (DEA number changed)' : ''}`);
     });

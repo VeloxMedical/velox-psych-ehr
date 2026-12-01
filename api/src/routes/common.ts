@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type pg from 'pg';
 import type { Db } from '../db.js';
 import { HttpError } from '../db.js';
-import { DEFAULT_PORTAL, PRACTICE } from '../../../shared/psych.js';
+import { DEFAULT_PORTAL, PRACTICE, DEFAULT_TELE } from '../../../shared/psych.js';
 
 export const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a full date (YYYY-MM-DD)');
 export const hhmm = z.string().regex(/^[0-2]\d:[0-5]\d$/, 'Use a time like 09:30');
@@ -24,6 +24,7 @@ export const DEFAULT_PRACTICE = { ...PRACTICE, rooms: true, transcriptKeep: fals
 export const practice = (c: Db) => getSetting(c, 'practice', DEFAULT_PRACTICE);
 export const portalSettings = (c: Db) => getSetting(c, 'portal', DEFAULT_PORTAL);
 export const aiSettings = (c: Db) => getSetting(c, 'ai', { on: true, keep: false });
+export const teleSettings = (c: Db) => getSetting(c, 'telehealth', DEFAULT_TELE);
 
 export async function lockPatient(c: pg.PoolClient, pid: string) {
   const r = await c.query('SELECT * FROM patients WHERE id = $1 FOR UPDATE', [pid]);

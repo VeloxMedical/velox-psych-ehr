@@ -99,7 +99,7 @@ d('faxed prescriptions API', () => {
   it('refuses controlled substances and needs the attestation', async () => {
     const r = await md('POST', `/api/patients/${pid}/faxrx`, rx({ drug: 'oxycodone', strength: '5 mg' }));
     expect(r.status).toBe(400); expect(r.body.error).toMatch(/controlled substance/);
-    expect((await md('POST', `/api/patients/${pid}/faxrx`, rx({ notControlled: false }))).body.error).toMatch(/not a controlled/);
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, rx({ notControlled: false }))).body.error).toMatch(/controlled substance/);
     expect((await bill('POST', `/api/patients/${pid}/faxrx`, rx())).status).toBe(403);
   });
 
@@ -197,6 +197,40 @@ d('faxed prescriptions API', () => {
     expect((await rn('POST', `/api/prescriptions/${id2}/fax`)).status).toBe(404); // Fax.Plus resend is for Fax.Plus prescriptions
     const log = (await pool.query("SELECT detail FROM audit_log WHERE action='Printed prescription sent' ORDER BY id DESC LIMIT 1")).rows[0].detail;
     expect(log).toMatch(/signed in ink by .* · faxed by staff to Beechnut Pharmacy \(\(713\) 555-0142\)/);
+  });
+
+  it('Schedule III–V: printed only, with every Texas element; Schedule II never', async () => {
+    const cs = (o: any = {}) => rx({ drug: 'clonazepam', strength: '0.5 mg', form: 'Tablet', unit: 'tablets', quantity: '30', refills: '2', directions: 'Take 1 tablet by mouth twice daily as needed for anxiety', schedule: 'IV', notControlled: undefined, delivery: 'paper', csBasis: 'waiver', pmpChecked: true, ...o });
+    // Schedule II: never printed or faxed
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, rx({ drug: 'Adderall XR', strength: '20 mg', schedule: 'II', notControlled: undefined, delivery: 'paper' }))).body.error).toMatch(/official Texas/);
+    // controlled: not signed and faxed from the EHR
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ delivery: 'faxplus' }))).body.error).toMatch(/ink signature/);
+    // the prescriber's DEA number and waiver must be on file
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs())).body.error).toMatch(/DEA number/);
+    expect((await md('PUT', `/api/admin/erx/prescribers/${MD}`, { deaNumber: 'AB1234567' })).body.error).toMatch(/not valid/);
+    expect((await md('PUT', `/api/admin/erx/prescribers/${MD}`, { deaNumber: 'AB1234563', licenseNo: 'Q1234' })).status).toBe(200);
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs())).body.error).toMatch(/waiver/);
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ csBasis: '' }))).body.error).toMatch(/Choose why/);
+    const until = new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10);
+    expect((await md('PUT', `/api/admin/erx/prescribers/${MD}`, { deaNumber: 'AB1234563', licenseNo: 'Q1234', eprxWaiverUntil: until })).status).toBe(200);
+    // PMP check, refills, intended use
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ pmpChecked: false }))).body.error).toMatch(/Prescription Monitoring Program/);
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ refills: '6' }))).body.error).toMatch(/at most 5 refills/);
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ indication: '' }))).body.error).toMatch(/intended use/);
+    // the schedule can't be hidden: the name is checked
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ schedule: 'none' }))).body.error).toMatch(/Schedule IV/);
+    const ok = await md('POST', `/api/patients/${pid}/faxrx`, cs());
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const row = (await pool.query('SELECT schedule, cs_basis, pmp_checked_at, status FROM prescriptions WHERE id=$1', [ok.body.id])).rows[0];
+    expect(row).toMatchObject({ schedule: 'IV', cs_basis: 'waiver', status: 'Printed' }); expect(row.pmp_checked_at).toBeTruthy();
+    const pdf = await md('GET', `/api/prescriptions/${ok.body.id}/pdf`);
+    const raw = (await pdf.body).toString('latin1');
+    expect(pdf.status).toBe(200);
+    const doc = await PDFDocument.load(pdf.body); expect(doc.getPageCount()).toBe(1);
+    // text is in content streams; check via the API row and PDF size rather than parsing glyphs
+    expect(raw.length).toBeGreaterThan(1500);
+    // intended use withheld is allowed; Schedule V pregabalin needs no PMP check
+    expect((await md('POST', `/api/patients/${pid}/faxrx`, cs({ drug: 'pregabalin', strength: '75 mg', schedule: 'V', pmpChecked: false, indication: '', indicationWithheld: true }))).status).toBe(200);
   });
 
   it('demo purge removes faxed prescriptions and their PDFs', async () => {

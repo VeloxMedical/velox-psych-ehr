@@ -37,7 +37,7 @@ export async function loadDemo(c: pg.PoolClient, actor: Actor, { allowWithReal =
   ];
   for (const [id, name, cred, role, username, npi, tax] of users)
     await c.query(`INSERT INTO users(id,name,cred,role,is_admin,is_demo,username,npi,taxonomy,room_url) VALUES ($1,$2,$3,$4,false,true,$5,$6,$7,$8)
-      ON CONFLICT (id) DO UPDATE SET active=true, is_demo=true`, [id, `${name} (demo)`, cred, role, username, npi, tax, ['MD', 'NP', 'THER'].includes(role) ? `https://doxy.me/velox-demo-${username.split('.')[0]}` : '']);
+      ON CONFLICT (id) DO UPDATE SET active=true, is_demo=true`, [id, `${name} (demo)`, cred, role, username, npi, tax, ['MD', 'NP', 'THER'].includes(role) ? `https://doxy.me/veloxdemo${(username.split('.')[0]).replace(/[^a-z0-9]/gi, '')}` : '']);
   const provName = Object.fromEntries(users.map((u) => [u[0], `${u[1]} (demo), ${u[2]}`]));
 
   const P = [
