@@ -383,7 +383,7 @@ function sessionCard(n, p) {
   const aiOn = S.me.ai.on && S.me.ai.provider !== 'off';
   const ai = aiOn ? `<h3 style="margin:${tele || timer ? '16px' : '0'} 0 8px">AI scribe</h3>
   <div class="chips"><label class="chip"><input type="checkbox" data-f="ai_consent" ${d.ai_consent ? 'checked' : ''}><span>Patient agreed to AI-assisted note taking for this session</span></label></div>
-  ${d.ai_consent ? `<div class="row" style="margin:10px 0">${S.me.ai.speech ? `<button class="btn ${SCRIBE.on ? 'r' : 'p'}" data-a="${SCRIBE.on ? 'scribeStop' : 'scribeStart'}">${SCRIBE.on ? 'Stop listening' : 'Start listening'}</button><span>${SCRIBE.on ? '<span class="rec">Listening</span>' : '<span class="note-s">Not listening</span>'}</span><span class="sp"></span><span class="note-s">Speaking now:</span>${chipsH('spk', ['Clinician', 'Patient'], SCRIBE.spk, 'radio', 'data-spk="1"')}` : '<span class="note-s">Live transcription is not configured on this server. Paste or type the transcript below.</span>'}</div>
+  ${d.ai_consent ? `<div class="row" style="margin:10px 0">${S.me.ai.speech ? `${SCRIBE.on ? '<button class="btn r" data-a="scribeStop">Stop listening</button>' : `<button class="btn p" data-a="scribeStart" data-v="mic">Start listening</button>${canShareTab() && tele ? '<button class="btn" data-a="scribeStart" data-v="call" title="Transcribe both sides of a telehealth call: pick the Doxy.me tab and keep Share tab audio on">Include the video call</button>' : ''}`}<span>${SCRIBE.on ? `<span class="rec">${SCRIBE.call ? 'Listening to you and the video call' : 'Listening'}</span>` : '<span class="note-s">Not listening</span>'}</span><span class="sp"></span>${SCRIBE.on && SCRIBE.call ? '<span class="note-s">Speakers are labeled automatically. Use headphones so your microphone doesn’t pick up the patient twice.</span>' : `<span class="note-s">Speaking now:</span>${chipsH('spk', ['Clinician', 'Patient'], SCRIBE.spk, 'radio', 'data-spk="1"')}`}` : '<span class="note-s">Live transcription is not configured on this server. Paste or type the transcript below.</span>'}</div>
   <div id="txlive" class="live"></div><label class="fl"><span>Session transcript (editable — paste one here if recorded elsewhere)</span><textarea id="tx" class="txbox" data-f="transcript" placeholder="Transcript appears here as you talk…">${esc(d.transcript || '')}</textarea></label>
   <div class="row" style="margin-top:10px"><button class="btn p" data-a="scribeGen" ${S.aiBusy ? 'disabled' : ''}>${S.aiBusy ? 'Drafting…' : 'Draft note from transcript'}</button><button class="btn s" data-a="txClear">Clear transcript</button><span class="note-s">${S.me.ai.keep ? 'Transcript is kept with the signed note.' : 'Transcript is deleted when the note is signed.'}${S.me.ai.provider === 'simulate' ? ' · Simulated AI (staging): keyword matching only.' : ''}</span></div>
   <div id="aiout">${d.aiUsed ? `<div class="banner wn" style="margin-top:12px;display:block"><b>AI draft applied to ${(d.aiFilled || []).length} fields.</b> Review every section, correct anything wrong, then confirm below.${d.aiRisk ? `<br><b>Risk statements heard (not filled in):</b> ${esc(d.aiRisk)}` : ''}${(d.aiDx || []).length ? `<br><b>Diagnosis ideas (not applied):</b> ${d.aiDx.map((x) => esc(x + ' ' + dxName(x))).join('; ')}` : ''}</div><div class="chips"><label class="chip"><input type="checkbox" data-f="aiReviewed" ${d.aiReviewed ? 'checked' : ''}><span>I reviewed and edited the AI-drafted content</span></label></div>` : ''}</div>` : ''}` : '';
@@ -407,22 +407,48 @@ async function saveNote() {
 }
 
 /* ---------- AI scribe: live transcription via Azure AI Speech (optional) ---------- */
-const SCRIBE = { on: false, spk: 'Patient', rec: null };
-async function scribeStart() {
+// Microphone only: the clinician marks who is speaking. "Include the video call": the browser shares the
+// telehealth tab's audio (Chrome / Edge on a computer), so the patient's side is transcribed straight from
+// the call and each side is labeled automatically. Nothing is recorded; audio streams to Azure Speech.
+const SCRIBE = { on: false, spk: 'Patient', recs: [], call: false, stream: null };
+const canShareTab = () => !!navigator.mediaDevices?.getDisplayMedia && !/iPhone|iPad|Android/i.test(navigator.userAgent);
+async function scribeStart(el) {
   const n = S.note; if (!n) return;
-  if (!window.SpeechSDK) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/vendor/speech-sdk.js'; s.onload = res; s.onerror = () => rej(new Error('The speech library could not be loaded.')); document.head.append(s); }); }
-  const t = await api('POST', '/api/scribe/token');
-  const SDK = window.SpeechSDK, cfgS = SDK.SpeechConfig.fromAuthorizationToken(t.token, t.region); cfgS.speechRecognitionLanguage = 'en-US';
-  const rec = new SDK.SpeechRecognizer(cfgS, SDK.AudioConfig.fromDefaultMicrophoneInput());
-  rec.recognizing = (_s, e) => { const el = $('#txlive'); if (el) el.textContent = `${SCRIBE.spk}: ${e.result.text}`; };
-  rec.recognized = (_s, e) => { if (e.result.reason !== SDK.ResultReason.RecognizedSpeech || !e.result.text.trim() || S.note?.id !== n.id) return; n.data.transcript = (n.data.transcript || '') + `[${fmtT(nowTime())}] ${SCRIBE.spk}: ${e.result.text.trim()}\n`; const tx = $('#tx'); if (tx) { tx.value = n.data.transcript; tx.scrollTop = tx.scrollHeight; } const el = $('#txlive'); if (el) el.textContent = ''; queueSave(); };
-  rec.canceled = () => { SCRIBE.on = false; toast('Listening stopped'); render(); };
-  let renew = setInterval(async () => { try { const x = await api('POST', '/api/scribe/token'); rec.authorizationToken = x.token; } catch {} }, 8 * 60_000);
-  rec.sessionStopped = () => clearInterval(renew);
-  await new Promise((res, rej) => rec.startContinuousRecognitionAsync(res, rej));
-  SCRIBE.rec = rec; SCRIBE.on = true; render();
+  const call = el?.dataset?.v === 'call';
+  let stream = null;
+  if (call) {
+    if (!canShareTab()) { toast('Capturing the video call works in Chrome or Edge on a computer'); return; }
+    // ask first, while the click still counts as the user's action
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', systemAudio: 'exclude' }); }
+    catch { toast('Sharing was cancelled'); return; }
+    if (!stream.getAudioTracks().length) { stream.getTracks().forEach((t) => t.stop()); modal('No call audio was shared', '<p>Select <b>Include the video call</b> again, choose the <b>Chrome tab</b> with the Doxy.me call (not a window or the whole screen), and keep <b>Share tab audio</b> turned on.</p>', '<button class="btn p" data-a="close">OK</button>'); return; }
+  }
+  try {
+    if (!window.SpeechSDK) { await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/vendor/speech-sdk.js'; sc.onload = res; sc.onerror = () => rej(new Error('The speech library could not be loaded.')); document.head.append(sc); }); }
+    const t = await api('POST', '/api/scribe/token');
+    const SDK = window.SpeechSDK;
+    const make = (audio, label) => {
+      const cfgS = SDK.SpeechConfig.fromAuthorizationToken(t.token, t.region); cfgS.speechRecognitionLanguage = 'en-US';
+      const rec = new SDK.SpeechRecognizer(cfgS, audio), who = () => label || SCRIBE.spk;
+      rec.recognizing = (_s, e) => { const el2 = $('#txlive'); if (el2) el2.textContent = `${who()}: ${e.result.text}`; };
+      rec.recognized = (_s, e) => { if (e.result.reason !== SDK.ResultReason.RecognizedSpeech || !e.result.text.trim() || S.note?.id !== n.id) return; n.data.transcript = (n.data.transcript || '') + `[${fmtT(nowTime())}] ${who()}: ${e.result.text.trim()}\n`; const tx = $('#tx'); if (tx) { tx.value = n.data.transcript; tx.scrollTop = tx.scrollHeight; } const el2 = $('#txlive'); if (el2) el2.textContent = ''; queueSave(); };
+      rec.canceled = () => { if (SCRIBE.on) { scribeStop(); toast('Listening stopped'); } };
+      return rec;
+    };
+    const recs = [make(SDK.AudioConfig.fromDefaultMicrophoneInput(), call ? 'Clinician' : null)];
+    if (call) recs.push(make(SDK.AudioConfig.fromStreamInput(new MediaStream(stream.getAudioTracks())), 'Patient'));
+    await Promise.all(recs.map((rec) => new Promise((res, rej) => rec.startContinuousRecognitionAsync(res, rej))));
+    SCRIBE.renew = setInterval(async () => { try { const x = await api('POST', '/api/scribe/token'); recs.forEach((rec) => { rec.authorizationToken = x.token; }); } catch { /* retried next time */ } }, 8 * 60_000);
+    if (stream) stream.getAudioTracks()[0].addEventListener('ended', () => { if (SCRIBE.on) { scribeStop(); toast('Call audio sharing stopped'); } });
+    Object.assign(SCRIBE, { recs, on: true, call, stream }); render();
+  } catch (e) { stream?.getTracks().forEach((tr) => tr.stop()); throw e; }
 }
-async function scribeStop() { const r = SCRIBE.rec; SCRIBE.on = false; SCRIBE.rec = null; if (r) await new Promise((res) => r.stopContinuousRecognitionAsync(res, res)); render(); }
+async function scribeStop() {
+  const { recs, stream } = SCRIBE; clearInterval(SCRIBE.renew);
+  Object.assign(SCRIBE, { on: false, recs: [], call: false, stream: null });
+  await Promise.all(recs.map((r) => new Promise((res) => r.stopContinuousRecognitionAsync(res, res))));
+  stream?.getTracks().forEach((t) => t.stop()); render();
+}
 
 /* ---------- Inbox ---------- */
 function vInbox() {
