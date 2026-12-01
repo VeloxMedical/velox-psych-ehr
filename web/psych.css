@@ -205,3 +205,18 @@ body.busy{cursor:progress}
 .cal-a.ok{background:var(--okbg);border-left-color:var(--ok)}.cal-a.wn{background:var(--wnbg);border-left-color:var(--wn)}.cal-a.rq{background:transparent;border:1px dashed var(--wn);border-left:3px dashed var(--wn)}.cal-a.x{opacity:.55;text-decoration:line-through;background:transparent;border-left-color:var(--line)}.cal-a.hr{border-left-color:var(--rk);border-left-width:5px}
 .cal-more{font-size:12px;text-align:left;padding:0 4px}.cal-e{padding:0 4px}
 @media(max-width:900px){.cal.wk{grid-template-columns:minmax(0,1fr)}.cal.wk .cal-d{min-height:0}.cal.mo .cal-a,.cal.mo .cal-more{display:none}.cal.mo .cal-d{min-height:56px;padding:4px}.cal.mo .cal-h{flex-direction:column;align-items:center;gap:3px;padding:2px 0}.mo-n{display:block}}
+/* signed documents: letterhead and print / save as PDF */
+.lh{display:none}.ptitle{display:none}.pr-only{display:none}
+@media print{
+  @page{margin:16mm}
+  body *{visibility:hidden}
+  #ov,#ov *{visibility:visible}
+  #ov{position:absolute;inset:0 auto auto 0;background:none;display:block;padding:0}
+  #mod{position:static;width:100%;max-height:none;overflow:visible;box-shadow:none;border-radius:0;padding:0;background:#fff;color:#000}
+  #mod .mh,#mod .mf{display:none}
+  .lh{display:flex;flex-direction:column;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px}.lh b{font-size:16pt}.lh span{font-size:9pt}
+  .ptitle{display:block;font-size:14pt;margin:4px 0 8px}.pr-only{display:block;font-size:9.5pt}
+  .banner{border:1px solid #999;background:none;color:#000}
+  .fsec{break-inside:avoid}.sigimg{max-width:260px;border:0}
+  dl.fview dt{color:#333}
+}

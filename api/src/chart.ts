@@ -1,3 +1,4 @@
+import { cfg } from './config.js';
 import type { Db } from './db.js';
 import { HttpError } from './db.js';
 import type { User } from './auth.js';
@@ -19,7 +20,7 @@ export const patientOut = (p: any, extra: Record<string, unknown> = {}) => ({
 });
 
 export async function consentsOf(c: Db, pid: string) {
-  const r = await c.query("SELECT key, max(at)::date AS d FROM forms WHERE patient_id = $1 AND status = 'Signed' GROUP BY key", [pid]);
+  const r = await c.query("SELECT key, (max(at) AT TIME ZONE $2)::date AS d FROM forms WHERE patient_id = $1 AND status = 'Signed' GROUP BY key", [pid, cfg.CLINIC_TZ]);
   return Object.fromEntries(r.rows.map((x) => [x.key, x.d]));
 }
 export async function balanceOf(c: Db, pid: string) {
@@ -62,7 +63,8 @@ export async function loadChart(c: Db, pid: string, u: User) {
     dx: dx.map((d: any) => ({ id: d.id, code: d.code })),
     appts: appts.rows.map(apptOut),
     portal: portal.rows[0] ? { status: portal.rows[0].status, email: portal.rows[0].email, codeExpires: portal.rows[0].code_expires, lastLogin: portal.rows[0].last_login_at, locked: !!(portal.rows[0].locked_until && new Date(portal.rows[0].locked_until) > new Date()) } : null,
-    forms: (await c.query('SELECT id, form, key, data, signer, via, status, at, by_name, ended_at, ended_by, sig_file FROM forms WHERE patient_id = $1 ORDER BY at DESC', [pid])).rows.map(formOut),
+    formRequests: (await c.query("SELECT id, form, note, by_name, at FROM form_requests WHERE patient_id = $1 AND done_at IS NULL AND cancelled_at IS NULL ORDER BY at", [pid])).rows.map((r: any) => ({ id: r.id, form: r.form, note: r.note, byName: r.by_name, at: r.at })),
+    forms: (await c.query('SELECT id, form, key, data, signer, via, status, at, by_name, ended_at, ended_by, sig_file, cosign, cosign_sig_file, cosign_at FROM forms WHERE patient_id = $1 ORDER BY at DESC', [pid])).rows.map(formOut),
   };
   if (clinical) {
     const [labs, assess, notes, psy, add, plan] = await Promise.all([
@@ -89,7 +91,7 @@ export async function loadChart(c: Db, pid: string, u: User) {
 }
 
 export const apptOut = (a: any) => ({ id: a.id, pid: a.patient_id, date: a.date, time: a.time, dur: a.dur, type: a.type, mode: a.mode, prov: a.prov, status: a.status, source: a.source, reason: a.reason });
-export const formOut = (f: any) => ({ id: f.id, form: f.form, key: f.key, data: f.data, signer: f.signer, via: f.via, status: f.status, at: f.at, byName: f.by_name, endedAt: f.ended_at, endedBy: f.ended_by, sigFile: f.sig_file });
+export const formOut = (f: any) => ({ id: f.id, form: f.form, key: f.key, data: f.data, signer: f.signer, via: f.via, status: f.status, at: f.at, byName: f.by_name, endedAt: f.ended_at, endedBy: f.ended_by, sigFile: f.sig_file, cosign: f.cosign ?? null, cosignFile: f.cosign_sig_file ?? null, cosignAt: f.cosign_at ?? null });
 export const claimOut = (x: any) => ({ id: x.id, noteId: x.note_id, pid: x.patient_id, payer: x.payer, member: x.member, pos: x.pos, mod: x.modifier, cpt: x.cpt, dx: x.dx, charge: Number(x.charge), status: x.status,
   stedi: x.stedi, ack: x.ack, denial: x.denial, allowed: x.allowed == null ? null : Number(x.allowed), paid: x.paid == null ? null : Number(x.paid), pt: x.pt == null ? null : Number(x.pt), adj: x.adj, eraId: x.era_id, createdAt: x.created_at });
 
@@ -102,7 +104,7 @@ export async function patientFlags(c: Db, pids: string[]) {
   if (!ids.length) return out;
   const [ps, forms, appts, meds, as, labs, el] = await Promise.all([
     c.query('SELECT id, dob, part2 FROM patients WHERE id = ANY($1)', [ids]),
-    c.query("SELECT patient_id, key, max(at)::date d FROM forms WHERE patient_id = ANY($1) AND status = 'Signed' GROUP BY 1, 2", [ids]),
+    c.query("SELECT patient_id, key, (max(at) AT TIME ZONE $2)::date d FROM forms WHERE patient_id = ANY($1) AND status = 'Signed' GROUP BY 1, 2", [ids, cfg.CLINIC_TZ]),
     c.query("SELECT patient_id, mode, date, status FROM appointments WHERE patient_id = ANY($1) AND date >= $2", [ids, addDays(-90)]),
     c.query("SELECT patient_id, name FROM patient_medications WHERE patient_id = ANY($1) AND status = 'active'", [ids]),
     c.query('SELECT patient_id, type, date FROM assessments WHERE patient_id = ANY($1)', [ids]),

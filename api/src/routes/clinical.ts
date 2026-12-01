@@ -6,11 +6,17 @@ import { audit, type Actor } from '../audit.js';
 import { requireRole, CLINICAL } from '../auth.js';
 import { patientOut, consentsOf, activeMeds, activeDx, formOut } from '../chart.js';
 import { saveDataUrl } from '../storage.js';
-import { DX, ASSESS, LABTESTS, FORMS, formRef, scoreAssessment, validateForm, today, fmtD } from '../../../shared/psych.js';
+import { DX, ASSESS, LABTESTS, FORMS, formRef, scoreAssessment, validateForm, today, fmtD, portalSignable, canCosign } from '../../../shared/psych.js';
 import { ymd, txt, uuid, Id, Pid, lockPatient, addTask } from './common.js';
 
 const clinical = { preHandler: requireRole(...CLINICAL) };
 const formsRoles = { preHandler: requireRole(...CLINICAL, 'FRONT') };
+const CLIN_ROLES = ['MD', 'NP', 'THER'];
+/** Signature block for a clinician: name and credentials from the user record, never from the browser. */
+async function providerSigner(c: pg.PoolClient, uid: string | null, name: string) {
+  const u = uid ? (await c.query('SELECT name, cred, npi, license_no FROM users WHERE id=$1', [uid])).rows[0] : null;
+  return { type: 'Provider', name: u?.name ?? name, rel: u?.cred ?? '', npi: u?.npi ?? '', license: u?.license_no ?? '' };
+}
 export const SIGNER_TYPES = ['Patient', 'Parent', 'Managing conservator', 'Guardian', 'Legally authorized representative'] as const;
 
 /** Records a scored assessment and opens a follow-up task when a safety item is positive. Shared with the portal. */
@@ -34,7 +40,11 @@ export async function recordForm(c: pg.PoolClient, pid: string, formId: string, 
   const po = patientOut(p, { consents: await consentsOf(c, pid) });
   // A paper copy holds the answers and the signature; the electronic record only notes that it is on file.
   const { data, missing } = via === 'paper' ? { data: {}, missing: [] as string[] } : validateForm(F, input, po, x);
-  if (!F.staff && via !== 'paper') {
+  if (F.prov) {
+    // Provider documents are written and e-signed by the clinician in the staff app only.
+    if (!CLIN_ROLES.includes(actor.role) || via !== 'staff') throw new HttpError(403, 'Provider documents are completed and signed by a clinician');
+    if (!sigDataUrl) missing.push('Provider signature');
+  } else if (!F.staff && via !== 'paper') {
     if (!signer.name.trim()) missing.push('Printed name of signer');
     if (signer.type !== 'Patient' && !signer.rel.trim()) missing.push('Relationship to patient');
     if (!sigDataUrl) missing.push('Signature');
@@ -43,11 +53,15 @@ export async function recordForm(c: pg.PoolClient, pid: string, formId: string, 
   if (F.id === 'medc' && !['MD', 'NP'].includes(actor.role) && via === 'staff') throw new HttpError(403, 'Medication consent is reviewed with the patient by the prescriber');
   const sigFile = sigDataUrl ? await saveDataUrl(c, pid, 'signature', sigDataUrl, by.id) : null;
   if (!F.multi) await c.query("UPDATE forms SET status='Superseded', ended_at=now(), ended_by=$3 WHERE patient_id=$1 AND key=$2 AND status='Signed'", [pid, F.key, by.name]);
+  const provSigner = F.prov ? await providerSigner(c, by.id, by.name) : null;
   const r = await c.query('INSERT INTO forms(patient_id,form,key,data,signer,sig_file,via,by_user,by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
-    [pid, F.id, F.key, data, F.staff ? { type: 'Staff', name: by.name, rel: '' } : { type: signer.type, name: signer.name.trim().slice(0, 120), rel: signer.rel.trim().slice(0, 60), witness: signer.witness }, sigFile, via, by.id, by.name]);
+    [pid, F.id, F.key, data, provSigner ?? (F.staff ? { type: 'Staff', name: by.name, rel: '' } : { type: signer.type, name: signer.name.trim().slice(0, 120), rel: signer.rel.trim().slice(0, 60), witness: signer.witness }), sigFile, via, by.id, by.name]);
+  // A portal request for this form is fulfilled however it ends up signed.
+  await c.query('UPDATE form_requests SET done_at=now(), form_id=$3 WHERE patient_id=$1 AND form=$2 AND done_at IS NULL AND cancelled_at IS NULL', [pid, F.id, r.rows[0].id]);
+  if (F.cosign && via !== 'paper') await addTask(c, 'Provider signature needed', pid, `${F.title} signed by ${via === 'portal' ? 'patient in the portal' : 'patient'} — ${F.cosign === 'rx' ? 'prescriber' : 'clinician'} to countersign`, { formId: r.rows[0].id });
   if (F.id === 'part2' && !p.part2) await c.query('UPDATE patients SET part2=true, version=version+1 WHERE id=$1', [pid]);
   if (F.id === 'intake' && data.safe === 'Yes') await addTask(c, 'High risk follow-up', pid, 'Intake: patient reports recent thoughts of harming self or others — clinician to assess today');
-  await audit(c, actor, 'Form signed', `${F.title}${via === 'portal' ? ' (portal)' : via === 'paper' ? ' (paper copy)' : ''}`, pid);
+  await audit(c, actor, F.prov ? 'Provider document signed' : 'Form signed', `${F.title}${via === 'portal' ? ' (portal)' : via === 'paper' ? ' (paper copy)' : ''}`, pid);
   return formOut(r.rows[0]);
 }
 
@@ -150,5 +164,55 @@ export async function clinicalRoutes(app: FastifyInstance) {
     if (!f) throw new HttpError(404, 'Form not found');
     await tx((c) => audit(c, req.actor, 'Form opened', formRef(f.form)?.title ?? f.form, f.patient_id));
     return formOut(f);
+  });
+
+  /** Provider countersignature on a patient-signed form (medication consent, controlled substance agreement, ...). Added once; then locked. */
+  app.post('/api/forms/:id/cosign', clinical, async (req) => {
+    const { id } = Id.parse(req.params);
+    const b = z.object({ sig: z.string().min(30, 'Sign in the box first').max(400_000) }).parse(req.body);
+    return tx(async (c) => {
+      const f = (await c.query('SELECT * FROM forms WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!f) throw new HttpError(404, 'Form not found');
+      const F: any = formRef(f.form);
+      if (!F?.cosign) throw new HttpError(400, 'This form does not take a provider signature');
+      if (!canCosign(F, req.actor.role)) throw new HttpError(403, F.cosign === 'rx' ? 'A prescriber (MD, DO or NP) signs this form' : 'A clinician signs this form');
+      if (f.status !== 'Signed') throw new HttpError(409, 'Only a current signed form can be countersigned');
+      if (f.cosign_at) throw new HttpError(409, 'This form already has a provider signature');
+      const file = await saveDataUrl(c, f.patient_id, 'signature', b.sig, req.user!.id);
+      const who = await providerSigner(c, req.user!.id, req.actor.name);
+      const r = await c.query('UPDATE forms SET cosign=$2, cosign_sig_file=$3, cosign_at=now() WHERE id=$1 RETURNING *', [id, who, file]);
+      await c.query("UPDATE tasks SET done=true, done_by=$2, done_at=now() WHERE NOT done AND type='Provider signature needed' AND data->>'formId'=$1", [id, req.user!.id]);
+      await audit(c, req.actor, 'Form countersigned', F.title, f.patient_id);
+      return formOut(r.rows[0]);
+    });
+  });
+
+  /* forms sent to the patient portal for e-signature */
+  app.post('/api/patients/:pid/form-requests', formsRoles, async (req) => {
+    const { pid } = Pid.parse(req.params);
+    const b = z.object({ forms: z.array(z.string().max(20)).min(1, 'Choose at least one form').max(20), note: txt(200) }).parse(req.body);
+    return tx(async (c) => {
+      await lockPatient(c, pid);
+      const acct = (await c.query('SELECT status FROM portal_accounts WHERE patient_id=$1', [pid])).rows[0];
+      if (!acct || acct.status === 'disabled') throw new HttpError(409, 'This patient has no portal account. Send a portal invite first (Patient portal tab).');
+      const sent: string[] = [];
+      for (const fid of [...new Set(b.forms)]) {
+        const F: any = formRef(fid);
+        if (!portalSignable(F)) throw new HttpError(400, `${F?.title ?? fid} is completed with the clinician, not in the portal`);
+        const r = await c.query('INSERT INTO form_requests(patient_id,form,note,by_user,by_name) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id', [pid, F.id, b.note, req.user!.id, req.actor.name]);
+        if (r.rowCount) sent.push(F.title);
+      }
+      if (sent.length) await audit(c, req.actor, 'Forms sent to portal', sent.join(', '), pid);
+      return { sent: sent.length, activated: acct.status === 'active' };
+    });
+  });
+  app.post('/api/form-requests/:id/cancel', formsRoles, async (req) => {
+    const { id } = Id.parse(req.params);
+    return tx(async (c) => {
+      const r = await c.query('UPDATE form_requests SET cancelled_at=now(), cancelled_by=$2 WHERE id=$1 AND done_at IS NULL AND cancelled_at IS NULL RETURNING patient_id, form', [id, req.actor.name]);
+      if (!r.rowCount) throw new HttpError(404, 'Request not found or already completed');
+      await audit(c, req.actor, 'Portal form request cancelled', formRef(r.rows[0].form)?.title ?? r.rows[0].form, r.rows[0].patient_id);
+      return { ok: true };
+    });
   });
 }

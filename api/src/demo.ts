@@ -167,6 +167,7 @@ export async function purgeDemo(c: pg.PoolClient, actor: Actor) {
     labs: await del('DELETE FROM labs WHERE patient_id = ANY($1)'),
     diagnoses: await del('DELETE FROM diagnoses WHERE patient_id = ANY($1)'),
     plans: await del('DELETE FROM treatment_plans WHERE patient_id = ANY($1)'),
+    formRequests: await del('DELETE FROM form_requests WHERE patient_id = ANY($1)'),
     forms: await del('DELETE FROM forms WHERE patient_id = ANY($1)'),
     tasks: await del('DELETE FROM tasks WHERE patient_id = ANY($1)'),
     messages: await del('DELETE FROM portal_messages WHERE patient_id = ANY($1)'),

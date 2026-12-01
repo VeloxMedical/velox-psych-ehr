@@ -143,6 +143,43 @@ d('psychiatric EHR workflows', () => {
     expect((await front('POST', `/api/forms/${again.body.id}/revoke`, { reason: 'Patient request by phone' })).body.status).toBe('Revoked');
   });
 
+  const fill = async (fid: string, x: any = {}) => {
+    const fdef = (await import('../../shared/psych.js')).formRef(fid) as any, data: any = {};
+    for (const s of fdef.secs) for (const f of s.f) {
+      if (f.t === 'p') continue;
+      if (f.t === 'ack') data[f.k] = true; else if (f.t === 'sel') data[f.k] = (typeof f.o === 'function' ? f.o({}, x) : f.o)[0]; else if (f.t === 'yn') data[f.k] = 'No';
+      else if (f.t === 'multi') data[f.k] = [f.o[0]]; else if (f.t === 'date') data[f.k] = '2026-11-02'; else if (f.t === 'init') data[f.k] = 'AB'; else data[f.k] = 'Test entry';
+    }
+    return data;
+  };
+
+  it('e-signs new patient forms, countersigns once, and only clinicians sign provider documents', async () => {
+    const sh = await import('../../shared/psych.js');
+    // every patient form and provider document validates with complete answers
+    for (const F of sh.FORMS as any[]) { const { missing } = sh.validateForm(F, await fill(F.id, { meds: [{ name: 'Sertraline', strength: '50 mg' }] }), {}, { meds: [{ name: 'Sertraline', strength: '50 mg' }], dx: [] }); expect(missing, F.id).toEqual([]); }
+    // controlled substance agreement: patient signs, front desk cannot countersign, prescriber countersigns once
+    const csa = await front('POST', `/api/patients/${pid.Priya}/forms`, { form: 'csa', data: await fill('csa'), signer: { type: 'Patient', name: 'Priya Natarajan', rel: '' }, sig: SIG });
+    expect(csa.status, JSON.stringify(csa.body)).toBe(200);
+    expect(csa.body.cosignAt).toBeNull();
+    expect((await md('GET', '/api/tasks')).body.some((t: any) => t.type === 'Provider signature needed' && t.pid === pid.Priya)).toBe(true);
+    expect((await front('POST', `/api/forms/${csa.body.id}/cosign`, { sig: SIG })).status).toBe(403);
+    expect((await ther('POST', `/api/forms/${csa.body.id}/cosign`, { sig: SIG })).status).toBe(403);
+    const cs = await np('POST', `/api/forms/${csa.body.id}/cosign`, { sig: SIG });
+    expect(cs.status, JSON.stringify(cs.body)).toBe(200);
+    expect(cs.body.cosign.type).toBe('Provider'); expect(cs.body.cosignFile).toBeTruthy();
+    expect((await md('POST', `/api/forms/${csa.body.id}/cosign`, { sig: SIG })).status).toBe(409);
+    await expect(pool.query("UPDATE forms SET cosign='{}' WHERE id=$1", [csa.body.id])).rejects.toThrow(/locked/);
+    expect((await md('GET', '/api/tasks')).body.some((t: any) => t.type === 'Provider signature needed' && t.pid === pid.Priya)).toBe(false);
+    // provider document: front desk refused; clinician signs with name and credentials from the server
+    const exc = await fill('excuse');
+    expect((await front('POST', `/api/patients/${pid.Priya}/forms`, { form: 'excuse', data: exc, sig: SIG })).status).toBe(403);
+    expect((await ther('POST', `/api/patients/${pid.Priya}/forms`, { form: 'excuse', data: exc, sig: '' })).status).toBe(422);
+    const doc = await ther('POST', `/api/patients/${pid.Priya}/forms`, { form: 'excuse', data: exc, signer: { type: 'Patient', name: 'Spoofed', rel: '' }, sig: SIG });
+    expect(doc.status, JSON.stringify(doc.body)).toBe(200);
+    expect(doc.body.signer.type).toBe('Provider'); expect(doc.body.signer.name).not.toBe('Spoofed');
+    expect(doc.body.signer.rel).toBe('LCSW');
+  });
+
   it('schedules with conflict detection and status transitions', async () => {
     const day = (await import('../../shared/psych.js')).addDays(10);
     const b = { pid: pid.Aiden, date: day, time: '09:00', type: 'Medication management', mode: 'In person', prov: D.np };
@@ -239,6 +276,20 @@ d('psychiatric EHR workflows', () => {
     const q = await p('POST', '/api/portal/assessments', { type: 'GAD7', answers: [1, 1, 1, 1, 0, 0, 0] });
     expect(q.body.score).toBe(4);
     expect((await p('POST', '/api/portal/forms', { form: 'medc', data: {}, signer: { type: 'Patient', name: 'A', rel: '' }, sig: SIG })).status).toBe(403);
+    expect((await p('POST', '/api/portal/forms', { form: 'excuse', data: {}, signer: { type: 'Patient', name: 'A', rel: '' }, sig: SIG })).status).toBe(403);
+    expect((await front('POST', `/api/patients/${pid.Aiden}/form-requests`, { forms: ['medc'] })).status).toBe(400);
+    const sent = await front('POST', `/api/patients/${pid.Aiden}/form-requests`, { forms: ['rights', 'attend'], note: 'Before Thursday' });
+    expect(sent.body.sent).toBe(2);
+    expect((await front('POST', `/api/patients/${pid.Aiden}/form-requests`, { forms: ['rights'] })).body.sent).toBe(0);
+    const me2 = (await p('GET', '/api/portal/me')).body;
+    expect(me2.missing).toEqual(expect.arrayContaining(['rights', 'attend']));
+    expect(me2.requested.find((r: any) => r.form === 'rights').note).toBe('Before Thursday');
+    expect((await p('POST', '/api/portal/forms', { form: 'rights', data: await fill('rights'), signer: { type: 'Patient', name: 'Aiden Park', rel: '' }, sig: SIG })).status).toBe(200);
+    expect((await p('GET', '/api/portal/me')).body.missing).not.toContain('rights');
+    const reqs = (await front('GET', `/api/patients/${pid.Aiden}`)).body.formRequests;
+    expect(reqs.map((r: any) => r.form)).toEqual(['attend']);
+    expect((await front('POST', `/api/form-requests/${reqs[0].id}/cancel`)).status).toBe(200);
+    expect((await p('GET', '/api/portal/me')).body.requested).toEqual([]);
     // booking: find the first open slot with the NP in the window
     const sh = await import('../../shared/psych.js');
     let slot: string | undefined, date = '';

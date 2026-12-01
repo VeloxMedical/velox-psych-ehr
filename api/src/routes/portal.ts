@@ -9,7 +9,7 @@ import { patientOut, consentsOf, activeMeds, balanceOf, apptOut } from '../chart
 import { recordForm, recordAssessment, SIGNER_TYPES } from './clinical.js';
 import { conflicts, insertAppt } from './schedule.js';
 import { codeHash } from './patients.js';
-import { PAYERS, MODES, APPT, apptRef, portalMissing, qDue, openSlots, today, addDays, fmtD, fmtT } from '../../../shared/psych.js';
+import { PAYERS, MODES, APPT, apptRef, portalMissing, portalSignable, formRef, qDue, openSlots, today, addDays, fmtD, fmtT } from '../../../shared/psych.js';
 import { ymd, hhmm, uuid, txt, Id, portalSettings, practice, addTask, clinicTimeMs } from './common.js';
 
 /**
@@ -117,11 +117,12 @@ export async function portalRoutes(app: FastifyInstance) {
       pool.query("SELECT id, name, cred, role FROM users WHERE active AND role IN ('MD','NP','THER') ORDER BY name"),
       pool.query("SELECT id, form, key, status, at, signer FROM forms WHERE patient_id=$1 AND status='Signed' ORDER BY at DESC", [pid]),
     ]);
+    const reqs = (await pool.query('SELECT form, note FROM form_requests WHERE patient_id=$1 AND done_at IS NULL AND cancelled_at IS NULL ORDER BY at', [pid])).rows.filter((r) => portalSignable(formRef(r.form)));
     const po = patientOut(p, { consents });
     const apptsOut = appts.rows.map((a) => ({ ...apptOut(a), provName: `${a.prov_name}${a.prov_cred ? ', ' + a.prov_cred : ''}`, room: a.mode === 'Telehealth — video' && a.date === today() && ['Scheduled', 'Checked in', 'In session'].includes(a.status) ? a.room_url : '' }));
     return {
       patient: { first: p.first_name, last: p.last_name, dob: p.dob, phone: p.phone, email: p.email, addr: p.addr, payer: p.payer, member: p.member, prescriber: p.prescriber, therapist: p.therapist, cardFront: !!p.card_front, cardBack: !!p.card_back, sex: p.sex, part2: p.part2 },
-      missing: portalMissing(po, { appts: apptsOut, meds }), qDue: qDue(assess.rows), balance: bal, appts: apptsOut, messages: msgs.rows.map((m) => ({ ...m, by_name: m.sender === 'staff' ? m.by_name : 'You' })),
+      missing: [...new Set([...portalMissing(po, { appts: apptsOut, meds }), ...reqs.map((r) => formRef(r.form)!.key)])], requested: reqs.map((r) => ({ form: r.form, note: r.note })), qDue: qDue(assess.rows), balance: bal, appts: apptsOut, messages: msgs.rows.map((m) => ({ ...m, by_name: m.sender === 'staff' ? m.by_name : 'You' })),
       signed: forms.rows.map((f) => ({ id: f.id, form: f.form, key: f.key, at: f.at })),
       settings: { approve: st.approve, window: st.window, minHours: st.minHours, types: st.types, days: st.days }, practice: { name: pr.dba, phone: pr.phone, addr: pr.addr },
       clinicians: clin.rows.map((u) => ({ id: u.id, name: `${u.name}${u.cred ? ', ' + u.cred : ''}`, role: u.role })), meds: meds.map((m: any) => ({ name: m.name, strength: m.strength })),
@@ -131,7 +132,7 @@ export async function portalRoutes(app: FastifyInstance) {
   app.post('/api/portal/forms', pat, async (req) => {
     const { pid, p, actor } = req.portal!;
     const b = z.object({ form: z.string().max(20), data: z.record(z.string(), z.unknown()).default({}), signer: z.object({ type: z.enum(SIGNER_TYPES).default('Patient'), name: txt(120), rel: txt(60) }), sig: z.string().max(400_000) }).parse(req.body);
-    if (['medc', 'dmht', 'mpoa'].includes(b.form)) throw new HttpError(403, 'This form is completed with your clinician at the visit');
+    if (!portalSignable(formRef(b.form))) throw new HttpError(403, 'This form is completed with your clinician at the visit');
     return tx(async (c) => {
       const f = await recordForm(c, pid, b.form, b.data, b.signer, b.sig, 'portal', { id: null, name: `${p.first_name} ${p.last_name} (portal)` }, actor);
       const meds = await activeMeds(c, pid);
