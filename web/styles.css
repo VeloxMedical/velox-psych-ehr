@@ -240,3 +240,6 @@ table.kv td{padding:3px 0;vertical-align:top}
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px}
 .chipbtn{all:unset;cursor:pointer;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card,#fff)}.chipbtn:hover{background:var(--pribg)}.chipbtn.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .ckgrid{border:0;padding:0;margin:4px 0 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 10px}.ckgrid legend{font-size:13px;color:var(--mute);margin-bottom:4px}
+.logo-full+.appname{margin:-6px 0 14px}
+.appname{text-align:center;font:700 20px/1.2 Poppins,Inter,sans-serif;color:#1f4f99;letter-spacing:.2px}
+.appname span{display:block;font:500 12px/1.4 Inter,sans-serif;color:var(--mute);letter-spacing:1.5px;text-transform:uppercase;margin-top:2px}
