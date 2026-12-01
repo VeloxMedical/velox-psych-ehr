@@ -10,7 +10,7 @@ import { formOpen, formSave, formView, assessOpen, assessScore, assessSave, FORM
 import { meds as medsModule } from './meds.js';
 
 /* ---------- state ---------- */
-const S = { view: 'dashboard', tab: 'summary', pid: null, noteId: null, day: today(), provFilter: '', ptq: '', pstatus: 'Active', showDone: false, billTab: 'claims', billF: 'Open', auditQ: '' };
+const S = { view: 'dashboard', tab: 'summary', pid: null, noteId: null, day: today(), schedView: (() => { try { return localStorage.getItem('vpe.schedView') || 'day'; } catch { return 'day'; } })(), provFilter: '', ptq: '', pstatus: 'Active', showDone: false, billTab: 'claims', billF: 'Open', auditQ: '' };
 const ROLE_LABEL = { MD: 'Psychiatrist', NP: 'Psychiatric NP', THER: 'Therapist', FRONT: 'Front desk', BILL: 'Billing' };
 const me = () => S.me?.user;
 const isAdmin = () => !!me()?.isAdmin;
@@ -51,7 +51,7 @@ async function refreshChart(pid = S.pid) { S.chart = await api('GET', `/api/pati
 async function ensure(v) {
   const r = R();
   if (v === 'dashboard') S.dash = await api('GET', '/api/dashboard');
-  else if (v === 'schedule') S.sched = await api('GET', `/api/schedule?from=${S.day}`);
+  else if (v === 'schedule') { const [f, t] = schedRange(); S.sched = await api('GET', `/api/schedule?from=${f}&to=${t}`); }
   else if (v === 'patients') S.list = await api('GET', `/api/patients?status=${S.pstatus}&q=${encodeURIComponent(S.ptq)}`);
   else if (v === 'chart' && S.pid && S.chart?.patient?.id !== S.pid) S.chart = await api('GET', `/api/patients/${S.pid}`);
   else if (v === 'inbox') S.tasks = await api('GET', `/api/tasks?done=${S.showDone ? 1 : 0}`);
@@ -128,14 +128,42 @@ function schedList(list) {
 }
 
 /* ---------- Schedule ---------- */
+const dow = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Date range loaded for the current schedule view: one day, a Sun–Sat week, or the 6-week grid around a month. */
+function schedRange() {
+  if (S.schedView === 'week') { const s = addDays(-dow(S.day), S.day); return [s, addDays(6, s)]; }
+  if (S.schedView === 'month') { const first = S.day.slice(0, 8) + '01', s = addDays(-dow(first), first); return [s, addDays(41, s)]; }
+  return [S.day, S.day];
+}
+const dLabel = (d, o) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+function schedTitle() {
+  if (S.schedView === 'week') { const [a, b] = schedRange(); return `Week of ${dLabel(a, { month: 'short', day: 'numeric' })} – ${dLabel(b, { month: 'short', day: 'numeric', year: 'numeric' })}`; }
+  if (S.schedView === 'month') return dLabel(S.day.slice(0, 8) + '01', { month: 'long', year: 'numeric' });
+  return `${dLabel(S.day, { weekday: 'long', month: 'long', day: 'numeric' })}${S.day === today() ? ' · Today' : ''}`;
+}
+const apptCls = (a) => (a.status === 'Cancelled' || a.status === 'No-show' ? 'x' : a.status === 'Completed' ? 'ok' : a.status === 'Requested' ? 'rq' : ['Checked in', 'In session'].includes(a.status) ? 'wn' : '');
+/** Compact appointment chip for week/month cells; opens that day in day view, where all actions are. */
+const apptChip = (a, withType) => `<button class="cal-a ${apptCls(a)}${a.patient.risk === 'High' ? ' hr' : ''}" data-a="schedDay" data-d="${a.date}" title="${esc(`${fmtT(a.time)} · ${pname(a.patient)} · ${a.type} · ${uname(a.prov)} · ${a.status}`)}"><b>${fmtT(a.time)}</b> ${esc(a.patient.last)}${withType ? `<small>${esc(a.type)} · ${esc(uname(a.prov))}</small>` : ''}</button>`;
+function weekGrid(list) {
+  const [s] = schedRange(), days = [...Array(7)].map((_, i) => addDays(i, s));
+  return `<div class="cal wk">${days.map((d) => { const L = list.filter((a) => a.date === d); return `<div class="cal-d${d === today() ? ' td' : ''}"><button class="cal-h" data-a="schedDay" data-d="${d}"><span>${WD[dow(d)]}</span> <b>${+d.slice(8)}</b>${L.length ? `<small>${L.length} appt${L.length > 1 ? 's' : ''}</small>` : ''}</button>${L.map((a) => apptChip(a, true)).join('') || '<div class="note-s cal-e">—</div>'}</div>`; }).join('')}</div>`;
+}
+function monthGrid(list) {
+  const [s] = schedRange(), mo = S.day.slice(0, 7), MAX = 3;
+  return `<div class="cal mo">${WD.map((w) => `<div class="cal-w">${w}</div>`).join('')}${[...Array(42)].map((_, i) => { const d = addDays(i, s), L = list.filter((a) => a.date === d); return `<div class="cal-d${d.slice(0, 7) !== mo ? ' out' : ''}${d === today() ? ' td' : ''}"><button class="cal-h" data-a="schedDay" data-d="${d}"><b>${+d.slice(8)}</b>${L.length ? `<span class="mo-n" aria-label="${L.length} appointment${L.length > 1 ? 's' : ''}">${L.length}</span>` : ''}</button>${L.slice(0, MAX).map((a) => apptChip(a, false)).join('')}${L.length > MAX ? `<button class="lnk cal-more" data-a="schedDay" data-d="${d}">+${L.length - MAX} more</button>` : ''}</div>`; }).join('')}</div>`;
+}
 function vSched() {
   const r = R(); if (!r.sched && !r.bill) return restricted('Scheduling');
-  const f = S.provFilter, list = (S.sched || []).filter((a) => !f || a.prov === f), d = new Date(S.day + 'T12:00:00');
-  return `<div class="top"><div><h1>Schedule</h1><div class="sub">${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${S.day === today() ? ' · Today' : ''}</div></div>
-  <div class="row"><button class="btn" data-a="day" data-v="-1" aria-label="Previous day">‹ Prev</button><button class="btn" data-a="day" data-v="0">Today</button><button class="btn" data-a="day" data-v="1" aria-label="Next day">Next ›</button><input type="date" id="dayPick" value="${S.day}" style="width:auto">
-  ${r.sched || r.bill ? '<button class="btn" data-a="eligDay">Verify eligibility for this day</button>' : ''}<select id="provF" style="width:auto">${opt(clinicians().map((u) => [u.id, uname(u.id)]), f, 'All clinicians')}</select>${r.sched ? '<button class="btn p" data-a="newAppt">New appointment</button>' : ''}</div></div>
-  <div class="card">${schedList(list)}</div>
-  <p class="note-s">Check-in shows screenings due (PHQ-9 every 30 days, AIMS every 6 months on antipsychotics) and missing intake forms. Telehealth visits bill POS 10 with modifier 95 (video) or 93 (audio-only).</p>`;
+  const f = S.provFilter, v = S.schedView || 'day', list = (S.sched || []).filter((a) => !f || a.prov === f);
+  const unit = { day: 'day', week: 'week', month: 'month' }[v];
+  const counted = list.filter((a) => !['Cancelled', 'No-show'].includes(a.status) && (v !== 'month' || a.date.slice(0, 7) === S.day.slice(0, 7))).length;
+  return `<div class="top"><div><h1>Schedule</h1><div class="sub">${schedTitle()}${v !== 'day' ? ` · ${counted} appointment${counted !== 1 ? 's' : ''}` : ''}</div></div>
+  <div class="row"><div class="seg" role="group" aria-label="Schedule view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([k, l]) => `<button class="btn${v === k ? ' on' : ''}" data-a="schedView" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div>
+  <button class="btn" data-a="day" data-v="-1" aria-label="Previous ${unit}">‹ Prev</button><button class="btn" data-a="day" data-v="0">Today</button><button class="btn" data-a="day" data-v="1" aria-label="Next ${unit}">Next ›</button><input type="date" id="dayPick" value="${S.day}" style="width:auto">
+  ${(r.sched || r.bill) && v === 'day' ? '<button class="btn" data-a="eligDay">Verify eligibility for this day</button>' : ''}<select id="provF" style="width:auto">${opt(clinicians().map((u) => [u.id, uname(u.id)]), f, 'All clinicians')}</select>${r.sched ? '<button class="btn p" data-a="newAppt">New appointment</button>' : ''}</div></div>
+  ${v === 'week' ? weekGrid(list) : v === 'month' ? monthGrid(list) : `<div class="card">${schedList(list)}</div>`}
+  <p class="note-s">${v === 'day' ? 'Check-in shows screenings due (PHQ-9 every 30 days, AIMS every 6 months on antipsychotics) and missing intake forms. Telehealth visits bill POS 10 with modifier 95 (video) or 93 (audio-only).' : 'Click a day or an appointment to open that day, where you can check in, start notes, change or cancel. Red edge = high-risk patient; faded = cancelled or no-show; dashed = online request awaiting confirmation.'}</p>`;
 }
 
 /* ---------- Patients ---------- */
@@ -558,7 +586,15 @@ const A = {
     if (S.view === 'chart') await refreshChart(); else await ensure(S.view);
     render(); toast(`Appointment ${el.dataset.v.toLowerCase()}`);
   },
-  day: async (el) => { const v = +el.dataset.v; S.day = v ? addDays(v, S.day) : today(); await ensure('schedule'); render(); },
+  day: async (el) => {
+    const v = +el.dataset.v;
+    if (!v) S.day = today();
+    else if (S.schedView === 'month') { const [y, m] = S.day.split('-').map(Number); S.day = new Date(Date.UTC(y, m - 1 + v, 1)).toISOString().slice(0, 10); }
+    else S.day = addDays(S.schedView === 'week' ? 7 * v : v, S.day);
+    await ensure('schedule'); render();
+  },
+  schedView: async (el) => { S.schedView = el.dataset.v; try { localStorage.setItem('vpe.schedView', S.schedView); } catch {} await ensure('schedule'); render(); },
+  schedDay: async (el) => { S.day = el.dataset.d; S.schedView = 'day'; try { localStorage.setItem('vpe.schedView', 'day'); } catch {} await ensure('schedule'); render(); },
   video: () => { const room = me().roomUrl; if (room) window.open(room, '_blank', 'noopener'); else modal('Video room', '<p>Add your HIPAA video room link (Doxy.me, Zoom for Healthcare, VSee) under Account first. The visit bills POS 10 with modifier 95, and telehealth consent must be on file or documented verbally.</p>', '<button class="btn p" data-a="acct">Open Account</button>'); },
   noteFromAppt: async (el) => { let t = apptRef(el.dataset.type)[1]; if (t === 'MED' && !R().rx) t = 'THER'; if (t === 'EVAL' && el.dataset.type === 'Therapy intake') t = 'EVAL'; const n = await api('POST', `/api/patients/${el.dataset.pid}/notes`, { type: t, apptId: el.dataset.id }); await openNote(n.id, el.dataset.pid); },
   newNote: async (el) => { const n = await api('POST', `/api/patients/${S.pid}/notes`, { type: el.dataset.t }); await refreshChart(); await openNote(n.id); },
