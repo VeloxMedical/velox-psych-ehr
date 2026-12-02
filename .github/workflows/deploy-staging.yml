@@ -2,7 +2,8 @@ name: Deploy to staging
 # Every push to the staging branch: run the tests, build the image, deploy it to the STAGING app,
 # and wait until stg-pehr reports the new commit. This workflow cannot reach production:
 # its Azure login only works from the staging branch and is only allowed on the staging app
-# (plus pushing images). Production is released by a person with scripts/promote.sh.
+# (plus pushing images). Production is released when main moves to this commit (say "merge" to Claude;
+# deploy-production.yml) or by a person with scripts/promote.sh.
 #
 # Repository variables (set by scripts/staging-setup.sh): AZURE_CLIENT_ID, AZURE_TENANT_ID,
 # AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP, ACR_NAME, STAGING_APP, STAGING_URL
@@ -58,8 +59,6 @@ jobs:
             echo "### Staging is running \`${GITHUB_SHA::7}\`"
             echo "${{ vars.STAGING_URL }}"
             echo
-            echo "To release this exact build to production, in Azure Cloud Shell:"
-            echo '```'
-            echo "./scripts/promote.sh ${GITHUB_SHA::7}"
-            echo '```'
+            echo "To release this exact build to production: say **merge** to Claude (moves main here),"
+            echo "or in Azure Cloud Shell: \`./scripts/promote.sh ${GITHUB_SHA::7}\`"
           } >> "$GITHUB_STEP_SUMMARY"

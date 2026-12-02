@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Releases to PRODUCTION the exact image that is running on staging. Run it yourself in Azure Cloud Shell;
-# GitHub has no production login, so this (your Azure sign-in) is the only way code reaches production.
+# Releases to PRODUCTION the exact image that is running on staging. Run it yourself in Azure Cloud Shell.
+# The usual way is now to say "merge" to Claude (main moves to the staging commit and
+# .github/workflows/deploy-production.yml releases it); this script is the manual fallback and rollback.
 #
 #   ./scripts/promote.sh                 # release what staging is running now
 #   ./scripts/promote.sh 2d41152         # same, but refuse unless staging is running that commit

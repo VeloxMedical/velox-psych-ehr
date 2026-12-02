@@ -140,9 +140,10 @@ infra() {
   done
 
   # ---- Look for any older GitHub login that could deploy to production (the old deploy.yml used one)
-  local found=0
+  local found=0 prodid
+  prodid=$(az ad app list --display-name github-velox-psych-prod --query "[0].appId" -o tsv)  # the merge-to-release login (prod-deploy-setup.sh), main only
   for id in $(az ad app list --show-mine --query "[].appId" -o tsv); do
-    [ "$id" = "$appid" ] && continue
+    [ "$id" = "$appid" ] || [ "$id" = "$prodid" ] && continue
     while IFS=$'\t' read -r name subj; do
       [ -n "$subj" ] || continue
       case "$subj" in repo:$REPO:*|repo:${REPO,,}:*)

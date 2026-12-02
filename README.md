@@ -78,7 +78,7 @@ api/            Fastify API (TypeScript), SQL migrations, tests
 shared/         psych.js (clinical and billing rules), drugs.js
 web/            staff app (index.html, app.js), portal (portal.html, portal.js), sign-in pages, meds.js, faxrx.js
 infra/          main.bicep (production), staging.bicep
-scripts/        deploy-infra.sh, staging-setup.sh, promote.sh
+scripts/        deploy-infra.sh, staging-setup.sh, prod-deploy-setup.sh, promote.sh
 ```
 
 ## Run it locally
@@ -147,10 +147,11 @@ On by default (`PORTAL_ENABLED`, Admin → Patient portal). Staff invite a patie
 ```
 feature branch ─► staging branch ──(GitHub Actions: tests, build, deploy)──► stg-pehr   (demo data only)
                                                                                   │ tested
-                        you, in Cloud Shell: ./scripts/promote.sh <commit> ──────►  pehr   (production)
+          you say "merge" → main moves to the staging commit ──(Release to production)──►  pehr
+          (fallback / rollback: ./scripts/promote.sh in Cloud Shell)
 ```
 
-GitHub's deploy login (`velox-psych-github-staging`) works only from the `staging` branch and only on the staging app. `promote.sh` checks staging is healthy on the commit, pins production to that image's digest, asks you to type the commit, and logs the release to `~/velox-psych-releases.log` with a rollback command. Staging has its own database, `stg-*` secrets and `stg-files` container, simulated payers and AI, and an orange STAGING banner. **Never enter real patient information on staging.**
+GitHub's staging login (`velox-psych-github-staging`) works only from the `staging` branch and only on the staging app. The production login (`github-velox-psych-prod`, created once with `bash ./scripts/prod-deploy-setup.sh`) works only from `main` and may only change the production app and pull images. **Release to production** refuses unless stg-pehr is healthy on the same commit, pins production to that image's digest, waits for `/healthz`, and puts the previous image back by itself if the new one doesn't come up. Roll back by hand from Actions → Release to production → Run workflow with an older commit, or with `promote.sh --image`. Staging has its own database, `stg-*` secrets and `stg-files` container, simulated payers and AI, and an orange STAGING banner. **Never enter real patient information on staging.**
 
 ## Before treating real patients
 

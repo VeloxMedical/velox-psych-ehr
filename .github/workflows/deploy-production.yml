@@ -1,0 +1,116 @@
+name: Release to production
+# Saying "merge" to Claude moves main to the commit that staging is running; this workflow then
+# releases that exact image (pinned by digest) to pehr.veloxmedicalcenter.com.
+#   1. Refuses unless stg-pehr is healthy on this same commit (only what was tested ships).
+#   2. Points production at the image digest, restarts it and waits for /healthz to report the commit.
+#   3. If production doesn't come up healthy, puts the previous image back by itself and fails.
+# Roll back by hand: Actions > Release to production > Run workflow > enter an older commit SHA.
+# Database migrations run when the new version starts; rolling back the code does not undo them.
+#
+# Its Azure login (AZURE_PROD_CLIENT_ID, set by scripts/prod-deploy-setup.sh) only works from the
+# main branch and is only allowed to change the production app and read images.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to put on production (an older one rolls back). Blank = latest main."
+        required: false
+concurrency: { group: production, cancel-in-progress: false }
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && vars.AZURE_PROD_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/velox-psych
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      APP: ${{ vars.PROD_APP }}
+      PROD_URL: ${{ vars.PROD_URL }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+    steps:
+      - name: Which commit
+        id: sha
+        run: |
+          s="${{ inputs.sha }}"; [ -n "$s" ] || s="${{ github.sha }}"
+          if [ ${#s} -lt 40 ]; then
+            s=$(curl -fsS -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/commits/$s" | jq -r .sha)
+          fi
+          [[ "$s" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a commit: ${{ inputs.sha }}"; exit 1; }
+          echo "sha=$s" >> "$GITHUB_OUTPUT"
+          echo "rollback=$([ -n "${{ inputs.sha }}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Staging must be running this commit
+        if: steps.sha.outputs.rollback == 'false'
+        run: |
+          v=$(curl -fsS --max-time 15 "$STAGING_URL/healthz" | jq -r .version || true)
+          if [ "$v" != "${{ steps.sha.outputs.sha }}" ]; then
+            echo "::error::Staging reports '${v:-no answer}', not ${{ steps.sha.outputs.sha }}. Only a build that is running on staging can be released."
+            exit 1
+          fi
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Find the image digest
+        id: img
+        run: |
+          az acr login -n "${{ vars.ACR_NAME }}" -o none
+          d=$(docker buildx imagetools inspect "$IMAGE:${{ steps.sha.outputs.sha }}" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$d" =~ ^sha256: ]] || { echo "::error::No image for ${{ steps.sha.outputs.sha }} in the registry (was it deployed to staging?)."; exit 1; }
+          echo "target=${{ vars.ACR_NAME }}.azurecr.io/velox-psych@$d" >> "$GITHUB_OUTPUT"
+          prev=$(az webapp config show -g "$RG" -n "$APP" --query linuxFxVersion -o tsv)
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          pv=$(curl -fsS --max-time 15 "$PROD_URL/healthz" | jq -r .version || true)
+          echo "prevver=$pv" >> "$GITHUB_OUTPUT"
+          echo "Production now: ${pv:0:7} ($prev)"
+          echo "Production new: ${{ steps.sha.outputs.sha }} ($IMAGE@$d)"
+      - name: Release
+        run: |
+          az webapp config set -g "$RG" -n "$APP" --linux-fx-version "DOCKER|${{ steps.img.outputs.target }}" -o none
+          az webapp restart -g "$RG" -n "$APP" -o none
+      - name: Wait for production to run this commit
+        id: wait
+        run: |
+          for _ in $(seq 1 80); do
+            v=$(curl -fsS --max-time 10 "$PROD_URL/healthz" | jq -r .version || true)
+            if [ "$v" = "${{ steps.sha.outputs.sha }}" ]; then echo "Production is running ${{ steps.sha.outputs.sha }}"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::Production did not come up on ${{ steps.sha.outputs.sha }} within 20 minutes."
+          exit 1
+      - name: Put the previous version back
+        if: failure() && steps.img.outputs.prev != ''
+        run: |
+          echo "Restoring ${{ steps.img.outputs.prev }}"
+          az webapp config set -g "$RG" -n "$APP" --linux-fx-version "${{ steps.img.outputs.prev }}" -o none
+          az webapp restart -g "$RG" -n "$APP" -o none
+          for _ in $(seq 1 80); do
+            v=$(curl -fsS --max-time 10 "$PROD_URL/healthz" | jq -r .version || true)
+            if [ -n "$v" ] && [ "$v" = "${{ steps.img.outputs.prevver }}" ]; then echo "Production is back on ${v:0:7}"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::Production did not come back on the previous version. Check the app in the Azure portal."
+          exit 1
+      - name: Summary
+        if: always()
+        run: |
+          s="${{ steps.sha.outputs.sha }}"
+          {
+            if [ "${{ steps.wait.outcome }}" = "success" ]; then
+              echo "### Production is running \`${s::7}\`"
+              echo "$PROD_URL"
+              p="${{ steps.img.outputs.prevver }}"
+              [[ "$p" =~ ^[0-9a-f]{40}$ ]] && echo "Changes: https://github.com/${{ github.repository }}/compare/$p...$s"
+              echo
+              echo "Roll back: Actions > Release to production > Run workflow > \`${p::7}\`"
+            else
+              echo "### Release of \`${s::7}\` failed; production was left on (or put back to) \`${{ steps.img.outputs.prevver }}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
