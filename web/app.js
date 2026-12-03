@@ -6,6 +6,7 @@ import {
   monitoring, cptFor, noteIssues, noteText, elevated, missingForms, reqForms,
 } from '/shared/psych.js';
 import { $, $$, esc, opt, chipsH, tag, fmtTS, api, toast, modal, rawModal, closeM, showErrors, copyText, sigInit } from './js/ui.js';
+import { initSortableTables } from './js/sort.js';
 import { formOpen, formSave, formView, cosignOpen, cosignSave, assessOpen, assessScore, assessSave, FORM, ASM } from './js/forms.js';
 import { meds as medsModule } from './meds.js';
 
@@ -869,4 +870,5 @@ setInterval(() => { if (S.me && Date.now() - lastAct > S.me.idleMinutes * 60_000
     await go(v);
   } catch (e) { if (e?.status !== 401) $('#main').innerHTML = `<div class="card"><h2>Could not start</h2><p>${esc(e?.message || e)}</p></div>`; }
 })();
+initSortableTables();
 export { S, R, ROLES, MEDS, medClass, medSchedule, CONSENTS };

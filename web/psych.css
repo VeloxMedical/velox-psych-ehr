@@ -222,3 +222,8 @@ body.busy{cursor:progress}
 }
 .olinks{margin:0;padding-left:18px}.olinks li{margin:4px 0}
 #helpLink{text-decoration:none}
+/* sortable table headers */
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+th.sortable:hover,th.sortable:focus-visible{color:var(--br);outline:none}
+th.sortable .si{display:inline-block;width:1em;margin-left:4px;font-size:.75em;color:var(--br)}
+th.sortable[aria-sort="none"]:hover .si::after{content:'▲';opacity:.35}
