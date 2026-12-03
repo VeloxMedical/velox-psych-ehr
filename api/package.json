@@ -23,6 +23,7 @@
     "@fastify/secure-session": "^8.4.2",
     "@fastify/static": "^10.1.12",
     "@simplewebauthn/server": "^13.3.3",
+    "exceljs": "^4.4.0",
     "fastify": "^5.12.8",
     "openid-client": "^5.7.0",
     "pdf-lib": "^1.17.1",
@@ -32,8 +33,11 @@
   "devDependencies": {
     "@types/node": "^22.10.1",
     "@types/pg": "^8.11.10",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }

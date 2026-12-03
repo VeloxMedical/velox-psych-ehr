@@ -15,7 +15,7 @@ export const can = {
 
 export const patientOut = (p: any, extra: Record<string, unknown> = {}) => ({
   id: p.id, mrn: p.mrn, first: p.first_name, last: p.last_name, dob: p.dob, sex: p.sex, pron: p.pronouns, phone: p.phone, email: p.email,
-  addr: p.addr, addrParts: p.addr_parts ?? null, lang: p.lang, payer: p.payer, member: p.member, allergy: p.allergy, prescriber: p.prescriber, therapist: p.therapist,
+  addr: p.addr, addrParts: p.addr_parts ?? null, source: p.source ?? null, ext: p.ext ?? null, lang: p.lang, payer: p.payer, member: p.member, allergy: p.allergy, prescriber: p.prescriber, therapist: p.therapist,
   risk: p.risk, part2: p.part2, status: p.status, version: p.version, isDemo: p.is_demo, cardFront: p.card_front, cardBack: p.card_back, ...extra,
 });
 

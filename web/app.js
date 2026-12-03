@@ -7,6 +7,7 @@ import {
 } from '/shared/psych.js';
 import { $, $$, esc, opt, chipsH, tag, fmtTS, api, toast, modal, rawModal, closeM, showErrors, copyText, sigInit } from './js/ui.js';
 import { initSortableTables } from './js/sort.js';
+import { importCard, initImport, extCard } from './js/import.js';
 import { addrFields, readAddr, addrProblems, partsOf, composeAddr, initAddressLookup } from './js/address.js';
 import { formOpen, formSave, formView, cosignOpen, cosignSave, assessOpen, assessScore, assessSave, FORM, ASM } from './js/forms.js';
 import { meds as medsModule } from './meds.js';
@@ -211,7 +212,8 @@ function vChart() {
   <div class="chartwrap"><nav class="vtabs" role="tablist" aria-label="Chart sections">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${l}${k === 'notes' && r.clin && C.notes.some((n) => n.status === 'draft') ? '<span class="ct">!</span>' : ''}${k === 'labs' && mon.some((m) => m.st === 'Overdue' || m.st === 'Never done') ? '<span class="ct">!</span>' : ''}${k === 'portal' && C.msgs?.some((m) => m.sender === 'patient' && !m.read_at) ? '<span class="ct">!</span>' : ''}</button>`).join('')}</nav><div class="chartbody">${T(p)}</div></div>`;
 }
 const lastAs = (type) => S.chart.assess.filter((a) => a.type === type).slice(-1)[0];
-function tSummary(p) {
+const tSummary = (p) => tSummary0(p) + extCard(p);
+function tSummary0(p) {
   const r = R(), C = S.chart;
   const appts = C.appts.filter((a) => a.date >= today() && !['Cancelled', 'No-show'].includes(a.status)).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1)).map((a) => ({ ...a, patient: p, flags: null }));
   const mf = missingForms(p, ctx());
@@ -507,7 +509,7 @@ function vAdmin() {
   const sec = `<div class="card"><h2>Security</h2><table><tbody><tr><td>Sign-in</td><td>${esc({ local: 'Velox accounts (password + authenticator app or passkey)', entra: 'Microsoft Entra ID', dev: 'Development sign-in (never with real data)' }[m.authMode])}</td></tr><tr><td>Automatic sign-out</td><td>${m.idleMinutes} minutes of inactivity</td></tr><tr><td>Account lockout</td><td>5 failed attempts · 15 minutes</td></tr><tr><td>Passwords</td><td>At least 12 characters, common and personal passwords blocked, stored as scrypt hashes</td></tr><tr><td>Version</td><td>${esc(String(m.version).slice(0, 12))} · ${esc(m.env)}</td></tr></tbody></table><p class="note-s">Session policy is set in the server configuration (Key Vault / App Service settings) so it cannot be weakened from the browser.</p></div>`;
   const golive = `<div class="card"><h2>Demo data & go-live</h2>${m.demo.goLive ? `<p class="sub">Demo data was purged for go-live on ${fmtD(String(m.demo.goLive.at).slice(0, 10))} by ${esc(m.demo.goLive.by)}.</p>` : `<p class="sub">${m.demo.demoPatients ? `${m.demo.demoPatients} demo patients are loaded.` : 'No demo data loaded.'} Purging removes every demo patient, note, claim, form and demo user, then locks demo loading for good.</p><div class="row">${!m.demo.demoPatients && !m.demo.realPatients ? '<button class="btn" data-a="demoLoad">Load demo data</button>' : ''}${m.demo.demoPatients ? '<button class="btn r" data-a="demoPurge">Purge demo data for go-live</button>' : ''}</div>`}</div>`;
   return `<div class="top"><div><h1>Admin & compliance</h1><div class="sub">Users, settings, integrations and the audit log</div></div></div>
-  <div class="grid">${users}<div class="grid g2">${sec}${golive}</div><div class="grid g2">${practiceCard}${aiCard}</div>${portalCard}${teleCard()}${stediCard()}${MD().pendingCard()}${MD().settingsCard()}
+  <div class="grid">${users}<div class="grid g2">${sec}${golive}</div>${importCard()}<div class="grid g2">${practiceCard}${aiCard}</div>${portalCard}${teleCard()}${stediCard()}${MD().pendingCard()}${MD().settingsCard()}
   <div class="card"><h2>Psychiatric requirements covered</h2><table class="stack"><thead><tr><th>Area</th><th>How it works here</th></tr></thead><tbody>${FEATS.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</tbody></table></div>
   <div class="card"><div class="row" style="margin-bottom:10px"><h2>Audit log</h2><span class="sp"></span><input id="auditQ" type="search" placeholder="Filter by user, action or detail" aria-label="Filter audit log" style="max-width:320px" value="${esc(S.auditQ)}"><button class="btn" data-a="auditVerify">Verify chain</button><button class="btn" data-a="auditCsv">Copy CSV</button></div><div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Detail</th><th>Patient</th></tr></thead><tbody id="auditBody">${auditRows()}</tbody></table></div><p class="note-s">Latest 200 matching events. Each entry is chained to the one before it with SHA-256; “Verify chain” recomputes the whole log.</p></div></div>`;
 }
@@ -870,6 +872,7 @@ setInterval(() => { if (S.me && Date.now() - lastAct > S.me.idleMinutes * 60_000
     S.me = await api('GET', '/api/me'); S.users = S.me.users; setTimeZone(S.me.tz);
     const h = location.hash.slice(1); const v = NAV.find((n) => n[0] === h) ? h : 'dashboard';
     initAddressLookup('/api/address/suggest', !!S.me.addressLookup);
+    if (S.me.user?.isAdmin) initImport();
     S.dash = await api('GET', '/api/dashboard').catch(() => null);
     await go(v);
   } catch (e) { if (e?.status !== 401) $('#main').innerHTML = `<div class="card"><h2>Could not start</h2><p>${esc(e?.message || e)}</p></div>`; }

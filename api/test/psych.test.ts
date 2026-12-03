@@ -203,6 +203,44 @@ d('psychiatric EHR workflows', () => {
     expect((await md('GET', `/api/files/${up.body.id}`)).status).toBe(200);
   });
 
+  it('imports a TherapyNotes patient list: preview, duplicates, problems, then only the rows chosen', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const H = ['Last Name', 'First Name', 'Middle Name', 'Suffix', 'Preferred Name', 'Pronouns', 'DOB', 'Address Line 1', 'Address Line 2', 'City', 'State', 'Postal Code', 'Country', 'Email', 'Preferred Phone', 'Home Number', 'Home Messages', 'Mobile Number', 'Mobile Messages', 'Work Number', 'Work Messages', 'Other Number', 'Other Messages', 'Administrative Sex', 'Marital Status', 'Employment Status', 'Last Appt', 'Next Appt', 'Next Appt With', 'Relationship to Insured', 'Payer', "Insured's ID", 'Secondary Payer', "Secondary Insured's ID", 'Tertiary Payer', "Tertiary Insured's ID", 'Quaternary Payer', "Quaternary Insured's ID", 'Clinicians', 'Gender Identity', 'Sexual Orientation', 'Race', 'Ethnicity', 'Languages', 'Religious Affiliation', 'Text Messages', 'Comments'];
+    const row = (o: Record<string, unknown>) => H.map((h) => o[h] ?? '');
+    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Patients List'); ws.addRow(H);
+    ws.addRow(row({ 'Last Name': 'Testimport', 'First Name': 'Ana', 'Middle Name': 'Q', 'Preferred Name': 'Annie', DOB: new Date(Date.UTC(1984, 6, 4)), 'Address Line 1': '500 Elm St Apt 12', 'Address Line 2': 'C/O Rosa Diaz', City: 'Houston', State: 'Texas', 'Postal Code': 77002, Email: 'ana@example.com', 'Preferred Phone': 'Mobile', 'Mobile Number': '832.555.0199', 'Home Number': '713-555-0100', 'Administrative Sex': 'Female', Payer: 'Blue Cross Blue Shield of Texas', "Insured's ID": 'XYZ 123456', 'Secondary Payer': 'Medicaid', "Secondary Insured's ID": '555', Clinicians: 'Adaeze Rivera, MD; Marcus Hale, LCSW', Languages: 'Spanish, English', Comments: 'Prefers afternoons' }));
+    ws.addRow(row({ 'Last Name': 'Natarajan', 'First Name': 'Priya', DOB: '5/15/2001' }));
+    ws.addRow(row({ 'Last Name': 'Nodob', 'First Name': 'Sam' }));
+    ws.addRow(row({ 'Last Name': 'Testimport', 'First Name': 'Ben', DOB: '1990-02-30' }));
+    ws.addRow(row({ 'Last Name': 'Testimport', 'First Name': 'Cal', DOB: '03/09/92', Payer: 'Acme Health', "Insured's ID": 'A1', Clinicians: 'Nobody Known', 'Next Appt': '12/20/2026 10:00 AM' }));
+    const dataUrl = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
+    const body = { fileName: 'TN patients.xlsx', dataUrl, status: 'Active' };
+    expect((await md('POST', '/api/admin/import/therapynotes/preview', body)).status).toBe(403);
+    const pv = await admin('POST', '/api/admin/import/therapynotes/preview', body);
+    expect(pv.status, JSON.stringify(pv.body)).toBe(200);
+    const R = Object.fromEntries(pv.body.rows.map((r: any) => [r.row, r]));
+    expect(R[2]).toMatchObject({ status: 'ready', dob: '1984-07-04', payer: 'BCBS of Texas', member: 'XYZ123456', phone: '(832) 555-0199', addr: '500 Elm St Apt 12, C/O Rosa Diaz, Houston, TX 77002', prescriber: 'Dr. Adaeze Rivera (demo)', therapist: 'Marcus Hale (demo)' });
+    expect(R[3]).toMatchObject({ status: 'duplicate' }); expect(R[3].dupOf).toMatch(/Already in PEHR/);
+    expect(R[4].status).toBe('error'); expect(R[4].problems[0]).toMatch(/Date of birth is missing/);
+    expect(R[5].status).toBe('error');
+    expect(R[6]).toMatchObject({ status: 'ready', dob: '1992-03-09', payer: 'Self-pay', member: '' });
+    expect(R[6].warnings.join(' ')).toMatch(/Acme Health.*Self-pay/); expect(R[6].warnings.join(' ')).toMatch(/Nobody Known/); expect(R[6].warnings.join(' ')).toMatch(/isn't booked/);
+    expect((await admin('POST', '/api/admin/import/therapynotes', { ...body, rows: [2, 4] })).status).toBe(400);
+    const go = await admin('POST', '/api/admin/import/therapynotes', { ...body, rows: [2, 6] });
+    expect(go.status, JSON.stringify(go.body)).toBe(200);
+    expect(go.body.imported).toHaveLength(2);
+    const ch = (await md('GET', `/api/patients/${go.body.imported[0].id}`)).body.patient;
+    expect(ch).toMatchObject({ first: 'Ana', last: 'Testimport', lang: 'Spanish', status: 'Active', source: 'TherapyNotes', addrParts: { line1: '500 Elm St', unit: 'Apt 12', line2: 'C/O Rosa Diaz', state: 'TX', zip: '77002' } });
+    expect(ch.ext).toMatchObject({ middleName: 'Q', preferredName: 'Annie', comments: 'Prefers afternoons', phones: { home: '(713) 555-0100' }, otherCoverage: [{ rank: 'Secondary', payer: 'Medicaid', id: '555' }] });
+    const again = await admin('POST', '/api/admin/import/therapynotes/preview', body);
+    expect(again.body.rows.find((r: any) => r.row === 2).status).toBe('duplicate');
+    const bad = await admin('POST', '/api/admin/import/therapynotes/preview', { ...body, dataUrl: 'data:text/plain;base64,' + Buffer.from('hello').toString('base64') });
+    expect(bad.status).toBe(400);
+    const csv = 'Last Name,First Name,DOB,Payer,Insured\'s ID\nCsvperson,Dee,1/2/1970,Aetna,W99\n';
+    const pc = await admin('POST', '/api/admin/import/therapynotes/preview', { fileName: 'x.csv', dataUrl: 'data:text/csv;base64,' + Buffer.from(csv).toString('base64') });
+    expect(pc.body.rows[0]).toMatchObject({ status: 'ready', dob: '1970-01-02', payer: 'Aetna', member: 'W99' });
+  });
+
   it('addresses: lookup, structured parts with unit and C/O, one-line address kept for prescriptions', async () => {
     const sh = await import('../../shared/psych.js');
     expect(sh.composeAddr({ line1: '1200 Main St', unit: '4B', line2: 'C/O Jane Doe', city: 'Houston', state: 'tx', zip: '77002' })).toBe('1200 Main St # 4B, C/O Jane Doe, Houston, TX 77002');

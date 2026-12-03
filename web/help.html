@@ -75,6 +75,7 @@
   <a href="#telehealth-setup">Telehealth set-up (Doxy.me)</a>
   <a href="#admin-erx">e-Prescribing set-up</a>
   <a href="#admin-fax">Fax.Plus set-up</a>
+  <a href="#admin-import">Importing patients from TherapyNotes</a>
   <a href="#admin-maps">Address lookup</a>
   <a href="#admin-stedi">Clearinghouse settings</a>
   <a href="#admin-demo">Demo data and go-live</a>
@@ -225,6 +226,7 @@
 <h2>Finding and adding patients</h2>
 <p><b>Patients</b> searches by name, MRN, phone or date of birth. <b>New patient intake</b> asks for demographics, payer and member ID, care team, allergies and current medications, then opens the intake packet (required consents) and the intake screenings (PHQ-9, GAD-7, C-SSRS, AUDIT-C). A possible duplicate (same name and date of birth) is flagged before a second chart is created.</p>
 <p>A new-patient request from the portal arrives in the Inbox; <b>Create patient</b> fills the form from the request.</p>
+<p>Patients coming over from TherapyNotes are added in bulk by an administrator; see <a href="#admin-import">Importing patients from TherapyNotes</a>.</p>
 <h3 id="addresses">Entering an address</h3>
 <p>Start typing the house number and street in <b>Street address</b>. After a few characters, matching US addresses appear below the box. Pick one with the mouse, or with the arrow keys and Enter, and City, State and ZIP fill in for you. The cursor then moves to <b>Apt / Suite / Unit</b>.</p>
 <ul>
@@ -584,6 +586,35 @@
 <section id="admin-fax">
 <h2>Fax.Plus set-up</h2>
 <p>Admin → Faxed prescriptions → <b>Connection</b>: mode (off, practice, test or live), the Fax.Plus access token, the sending number and, for test mode, the test number. Practice mode records faxes without sending; test mode sends only to the test number and isn’t available on the live site. <b>Add pharmacy</b> keeps the pharmacy list (fax number entered twice).</p>
+</section>
+
+<section id="admin-import">
+<h2>Importing patients from TherapyNotes</h2>
+<p>Admin → <b>Import patients from TherapyNotes</b> creates PEHR charts from the TherapyNotes patient list. Only administrators see it, and every preview and import is recorded in the audit log.</p>
+<h3>1. Export from TherapyNotes</h3>
+<ul>
+<li><b>Patients:</b> open Patients, set the filter to All Staff and <b>Active</b>, and choose <b>Export to Excel</b>. Do it again with <b>Inactive</b>. Keep the two files separate so PEHR can mark each group correctly.</li>
+<li><b>Notes and documents:</b> TherapyNotes downloads these one patient at a time (Patients → patient → Documents → Download Multiple). Ask TherapyNotes support whether a bulk export is available. Upload them to each PEHR chart under Documents with the category Prior records.</li>
+</ul>
+<p>Keep the exported files on a practice computer, and delete them from Downloads after the import. Don't email them or upload them anywhere else.</p>
+<h3>2. Preview</h3>
+<p>Choose the file, say whether these patients are Active or Inactive, and choose <b>Preview</b>. Nothing is saved yet. Each row shows one of these:</p>
+<ul>
+<li><b>Ready</b>: will be imported. Ticked by default.</li>
+<li><b>Possible duplicate</b>: a patient with the same name and date of birth is already in PEHR, or appears earlier in the file. Left unticked. Tick it only if it's truly a different person.</li>
+<li><b>Can't import</b>: first name, last name or a valid date of birth is missing. Fix the row in TherapyNotes and export again.</li>
+</ul>
+<p>Notes under a row explain anything PEHR changed or couldn't use, for example a payer not in PEHR's list (saved as Self-pay), a clinician PEHR doesn't know, a phone number that isn't 10 digits, or a next appointment that still has to be booked.</p>
+<h3>3. Import and finish each chart</h3>
+<p>Choose <b>Import</b>. Each patient gets a new chart and MRN. How the columns are used:</p>
+<ul>
+<li>Name, date of birth, sex, pronouns, email and language go to the matching fields. The preferred phone (or the mobile number) becomes the chart phone.</li>
+<li>Address Line 1 is split into street and unit (Apt, Suite, #). Address Line 2 becomes the C/O line. State names become two-letter codes.</li>
+<li>Payer and Insured's ID become the chart's insurance when the payer is in PEHR's list.</li>
+<li>Clinicians are matched to PEHR users by name. A prescriber becomes the prescriber, and a therapist becomes the therapist.</li>
+<li>Everything else, such as middle and preferred name, other phones, secondary insurance, marital and employment status, demographics and comments, is shown read-only in a <b>From TherapyNotes</b> card on the chart summary.</li>
+</ul>
+<p>The patient list has no allergies, medications or diagnoses. Reconcile them at each patient's first PEHR visit. Book upcoming appointments on the PEHR schedule.</p>
 </section>
 
 <section id="admin-maps">

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { createHash, randomInt } from 'node:crypto';
 import { pool, tx, HttpError, bumpPatient } from '../db.js';
 import { audit } from '../audit.js';
-import { requireRole, requireUser } from '../auth.js';
+import { requireRole, requireUser, requireAdmin } from '../auth.js';
+import { analyze, SOURCE } from '../tnimport.js';
 import { loadChart, can, balanceOf } from '../chart.js';
 import { saveDataUrl, readFileById } from '../storage.js';
 import { startLists } from '../meds.js';
@@ -91,6 +92,40 @@ export async function patientRoutes(app: FastifyInstance) {
       const changed = (['first_name', 'last_name', 'dob', 'payer', 'member', 'status', 'part2'] as const).filter((k) => String(old[k]) !== String(({ first_name: b.first, last_name: b.last, dob: b.dob, payer: b.payer, member: b.member, status: b.status, part2: b.part2 } as any)[k]));
       await audit(c, req.actor, 'Demographics updated', changed.length ? 'Changed: ' + changed.join(', ') : '', pid);
       return loadChart(c, pid, req.user!);
+    });
+  });
+
+  /* TherapyNotes patient-list import (administrators): preview first, then import the rows chosen */
+  const ImportFile = z.object({ fileName: z.string().trim().min(1).max(200).regex(/\.(xlsx|csv)$/i, 'Choose the .xlsx (or .csv) file exported from TherapyNotes'), dataUrl: z.string().max(11_500_000), status: z.enum(['Active', 'Inactive']).default('Active') });
+  const fileBuf = (dataUrl: string) => { const i = dataUrl.indexOf(','); const buf = Buffer.from(i >= 0 ? dataUrl.slice(i + 1) : dataUrl, 'base64'); if (!buf.length) throw new HttpError(400, 'The file is empty'); return buf; };
+  const importLimits = { preHandler: requireAdmin, bodyLimit: 12 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+  app.post('/api/admin/import/therapynotes/preview', importLimits, async (req) => {
+    const b = ImportFile.parse(req.body);
+    const rows = await analyze(pool, fileBuf(b.dataUrl), b.fileName);
+    await tx((c) => audit(c, req.actor, 'Patient import previewed', `${SOURCE} · ${rows.length} rows`, null));
+    return { source: SOURCE, rows: rows.map((m) => ({ row: m.row, status: m.status, problems: m.problems, warnings: m.warnings, dupOf: m.dupOf ?? '', ...m.view })) };
+  });
+  app.post('/api/admin/import/therapynotes', importLimits, async (req) => {
+    const b = ImportFile.extend({ rows: z.array(z.number().int().min(2)).min(1, 'Choose at least one patient to import').max(5000) }).parse(req.body);
+    const want = new Set(b.rows);
+    return tx(async (c) => {
+      const mapped = (await analyze(c, fileBuf(b.dataUrl), b.fileName)).filter((m) => want.has(m.row));
+      const bad = mapped.filter((m) => m.status === 'error');
+      if (bad.length) throw new HttpError(400, `Row ${bad[0].row} can't be imported: ${bad[0].problems.join('; ')}`);
+      const done: { row: number; id: string; mrn: string; name: string }[] = [];
+      for (const m of mapped) {
+        const d = m.data, mrn = 'VPM-' + (await c.query("SELECT nextval('mrn_seq') n")).rows[0].n;
+        const r = await c.query(
+          `INSERT INTO patients(mrn,first_name,last_name,dob,sex,pronouns,phone,email,addr,lang,payer,member,prescriber,therapist,status,created_by,med_list,addr_parts,source,ext)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18,$19) RETURNING *`,
+          [mrn, d.first, d.last, d.dob, d.sex, d.pron, d.phone, d.email, d.addr, d.lang, d.payer, d.member, d.prescriber, d.therapist, b.status, req.user!.id, d.addrParts, SOURCE, { ...d.ext, importedAt: new Date().toISOString() }]);
+        const p = r.rows[0];
+        await startLists(c, p.id, '', '', 'admission', req.user!.id);
+        await audit(c, req.actor, 'Patient imported', `From ${SOURCE}`, p.id);
+        done.push({ row: m.row, id: p.id, mrn, name: `${d.last}, ${d.first}` });
+      }
+      await audit(c, req.actor, 'Patients imported', `${SOURCE} · ${done.length} ${b.status.toLowerCase()} patients`, null);
+      return { imported: done, skipped: want.size - done.length };
     });
   });
 
