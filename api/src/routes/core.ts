@@ -7,6 +7,7 @@ import { cfg } from '../config.js';
 import { apptOut, patientFlags } from '../chart.js';
 import { demoStatus, loadDemo, purgeDemo, removePurgedBlobs } from '../demo.js';
 import { draftFromTranscript, speechToken } from '../scribe.js';
+import { suggestAddresses, lookupAllowed, addressLookupOn } from '../address.js';
 import { APPT, TIMES, today, addDays, roomProblem, TELE_VENDORS } from '../../../shared/psych.js';
 import { ymd, hhmm, txt, Id, uuid, practice, portalSettings, aiSettings, teleSettings, putSetting, DEFAULT_PRACTICE } from './common.js';
 
@@ -22,7 +23,7 @@ export async function coreRoutes(app: FastifyInstance) {
     return {
       user: { ...u, roomUrl: me.rows[0]?.room_url ?? '', npi: me.rows[0]?.npi ?? '', passkeys: me.rows[0]?.passkeys ?? 0 },
       users: users.rows.map((x) => ({ id: x.id, name: x.name, cred: x.cred, role: x.role, active: x.active, isDemo: x.is_demo })),
-      practice: pr, portal, telehealth: tele, ai: { ...ai, provider: cfg.AI_PROVIDER, speech: !!(cfg.SPEECH_KEY && cfg.SPEECH_REGION) },
+      practice: pr, portal, telehealth: tele, addressLookup: addressLookupOn(), ai: { ...ai, provider: cfg.AI_PROVIDER, speech: !!(cfg.SPEECH_KEY && cfg.SPEECH_REGION) },
       stedi: { mode: cfg.STEDI_MODE }, portalEnabled: cfg.PORTAL_ENABLED === 'true',
       authMode: cfg.AUTH_MODE, idleMinutes: cfg.SESSION_IDLE_MINUTES, tz: cfg.CLINIC_TZ, env: cfg.APP_ENV, version: cfg.APP_VERSION, demo, today: today(),
     };
@@ -120,6 +121,11 @@ export async function coreRoutes(app: FastifyInstance) {
     if (b.end <= b.start || b.lunchE < b.lunchS) throw new HttpError(400, 'Check the booking hours');
     if (!TIMES.includes(b.start)) throw new HttpError(400, 'Start time must be on the quarter hour');
     return tx(async (c) => { await putSetting(c, 'portal', b); await audit(c, req.actor, 'Portal settings updated', `${b.on ? 'on' : 'off'}${b.approve ? ', staff approval' : ', instant booking'}`); return b; });
+  });
+  app.get('/api/address/suggest', { preHandler: requireUser }, async (req) => {
+    const { q } = z.object({ q: z.string().max(200).default('') }).parse(req.query);
+    if (!lookupAllowed('u:' + req.user!.id)) throw new HttpError(429, 'Too many address lookups; type the address.');
+    try { return await suggestAddresses(q); } catch (e) { req.log.warn({ err: e }, 'address lookup failed'); return []; }
   });
   app.put('/api/admin/telehealth', { preHandler: requireAdmin }, async (req) => {
     const b = z.object({ vendor: z.enum(TELE_VENDORS.map(([k]) => k) as [string, ...string[]]), plan: z.enum(['free', 'pro', 'clinic', 'other']),

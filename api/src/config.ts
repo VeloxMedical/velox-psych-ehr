@@ -35,6 +35,8 @@ const Env = z.object({
   AI_MODEL: z.string().default('claude-sonnet-5-5'),
   SPEECH_REGION: z.string().optional(),
   SPEECH_KEY: z.string().optional(),
+  /** Azure Maps account unique ID (x-ms-client-id). Address lookup signs in with the app's managed identity. */
+  MAPS_CLIENT_ID: z.string().optional(),
   // Patient portal: separate sign-in for patients; idle sign-out in minutes
   PORTAL_ENABLED: z.enum(['true', 'false']).default('true'),
   PORTAL_IDLE_MINUTES: z.coerce.number().int().min(5).max(60).default(15),

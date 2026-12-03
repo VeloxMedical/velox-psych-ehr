@@ -402,3 +402,26 @@ export const OFFICIAL_FORMS = [
     ['WH-380-F — family member’s serious health condition', 'https://www.dol.gov/agencies/whd/fmla/forms', 'Completed by the family member’s provider when your patient is the one who needs care.'],
   ] },
 ];
+
+/* ---------- postal addresses ---------- */
+export const US_STATES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'PR', 'GU', 'VI', 'AS', 'MP'];
+/** Apt / Suite / Unit as entered; a bare number or letter becomes "# 4". */
+export const unitText = (u) => { const s = String(u || '').trim(); return !s ? '' : /^[#]?\s*[\w-]{1,8}$/.test(s) && !/^(apt|ste|suite|unit|bldg|fl|rm|lot|trlr|#)/i.test(s) ? '# ' + s.replace(/^#\s*/, '') : s; };
+/** One line, in the order the EHR, DoseSpot and printed prescriptions expect: street + unit, line 2 (C/O…), city, ST ZIP. */
+export function composeAddr(a) {
+  if (!a) return '';
+  const street = [String(a.line1 || '').trim(), unitText(a.unit)].filter(Boolean).join(' ');
+  const zip = String(a.zip || '').trim();
+  const tail = [String(a.city || '').trim(), [String(a.state || '').trim().toUpperCase(), zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [street, String(a.line2 || '').trim(), tail].filter(Boolean).join(', ');
+}
+/** Best-effort split of an older one-line address into parts, for editing. */
+export function splitAddr(text) {
+  const t = String(text || '').trim(); if (!t) return { line1: '', unit: '', line2: '', city: '', state: 'TX', zip: '' };
+  const m = /^(.*?),\s*([^,]+?),\s*([A-Za-z]{2})\s*(\d{5}(?:-?\d{4})?)\s*$/.exec(t);
+  if (!m) return { line1: t, unit: '', line2: '', city: '', state: 'TX', zip: '' };
+  const parts = m[1].split(',').map((x) => x.trim()).filter(Boolean);
+  let line1 = parts[0] || '', unit = '';
+  const u = /^(.*?)\s+((?:apt|apartment|ste|suite|unit|bldg|fl|rm|lot|#)\.?\s*[\w-]+)$/i.exec(line1); if (u) { line1 = u[1]; unit = u[2]; }
+  return { line1, unit, line2: parts.slice(1).join(', '), city: m[2], state: m[3].toUpperCase(), zip: m[4] };
+}

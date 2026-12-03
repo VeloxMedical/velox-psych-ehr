@@ -1,3 +1,4 @@
+import { suggestAddresses, lookupAllowed, addressLookupOn } from '../address.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { pool, tx, HttpError } from '../db.js';
@@ -9,8 +10,8 @@ import { patientOut, consentsOf, activeMeds, balanceOf, apptOut } from '../chart
 import { recordForm, recordAssessment, SIGNER_TYPES } from './clinical.js';
 import { conflicts, insertAppt } from './schedule.js';
 import { codeHash } from './patients.js';
-import { PAYERS, MODES, APPT, apptRef, portalMissing, portalSignable, formRef, qDue, openSlots, today, addDays, fmtD, fmtT } from '../../../shared/psych.js';
-import { ymd, hhmm, uuid, txt, Id, portalSettings, practice, addTask, clinicTimeMs } from './common.js';
+import { PAYERS, MODES, APPT, apptRef, portalMissing, portalSignable, formRef, qDue, openSlots, today, addDays, fmtD, fmtT, composeAddr } from '../../../shared/psych.js';
+import { ymd, hhmm, uuid, txt, Id, portalSettings, practice, addTask, clinicTimeMs, AddrParts } from './common.js';
 
 /**
  * Patient portal. A separate encrypted cookie (psession) holds only the patient id and the account epoch;
@@ -38,12 +39,17 @@ export async function portalRoutes(app: FastifyInstance) {
     req.portal = { pid, p, actor: { id: null, name: `Patient portal — ${p.first_name} ${p.last_name}`, role: 'PATIENT', ip: req.ip, ua: req.headers['user-agent'] } };
   };
   const pat = { preHandler: requirePatient };
+  app.get('/api/portal/address/suggest', pat, async (req) => {
+    const { q } = z.object({ q: z.string().max(200).default('') }).parse(req.query);
+    if (!lookupAllowed('p:' + req.ip)) throw new HttpError(429, 'Too many address lookups; type your address.');
+    try { return await suggestAddresses(q); } catch (e) { req.log.warn({ err: e }, 'address lookup failed'); return []; }
+  });
   const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
   const start = (req: FastifyRequest, pid: string, epoch: number) => { const s = req.psession; s.set('pid', pid); s.set('epoch', epoch); s.set('iat', Date.now()); s.set('last', Date.now()); };
 
   app.get('/api/portal/config', async () => {
     const [st, pr] = await Promise.all([portalSettings(pool), practice(pool)]);
-    return { on: cfg.PORTAL_ENABLED === 'true' && st.on, practice: { name: pr.dba, phone: pr.phone, addr: pr.addr }, payers: PAYERS, idleMinutes: cfg.PORTAL_IDLE_MINUTES, env: cfg.APP_ENV };
+    return { on: cfg.PORTAL_ENABLED === 'true' && st.on, addressLookup: addressLookupOn(), practice: { name: pr.dba, phone: pr.phone, addr: pr.addr }, payers: PAYERS, idleMinutes: cfg.PORTAL_IDLE_MINUTES, env: cfg.APP_ENV };
   });
 
   app.post('/api/portal/activate', strict, async (req) => {
@@ -121,7 +127,7 @@ export async function portalRoutes(app: FastifyInstance) {
     const po = patientOut(p, { consents });
     const apptsOut = appts.rows.map((a) => ({ ...apptOut(a), provName: `${a.prov_name}${a.prov_cred ? ', ' + a.prov_cred : ''}`, room: a.mode === 'Telehealth — video' && a.date === today() && ['Scheduled', 'Checked in', 'In session'].includes(a.status) ? a.room_url : '' }));
     return {
-      patient: { first: p.first_name, last: p.last_name, dob: p.dob, phone: p.phone, email: p.email, addr: p.addr, payer: p.payer, member: p.member, prescriber: p.prescriber, therapist: p.therapist, cardFront: !!p.card_front, cardBack: !!p.card_back, sex: p.sex, part2: p.part2 },
+      patient: { first: p.first_name, last: p.last_name, dob: p.dob, phone: p.phone, email: p.email, addr: p.addr, addrParts: p.addr_parts ?? null, payer: p.payer, member: p.member, prescriber: p.prescriber, therapist: p.therapist, cardFront: !!p.card_front, cardBack: !!p.card_back, sex: p.sex, part2: p.part2 },
       missing: [...new Set([...portalMissing(po, { appts: apptsOut, meds }), ...reqs.map((r) => formRef(r.form)!.key)])], requested: reqs.map((r) => ({ form: r.form, note: r.note })), qDue: qDue(assess.rows), balance: bal, appts: apptsOut, messages: msgs.rows.map((m) => ({ ...m, by_name: m.sender === 'staff' ? m.by_name : 'You' })),
       signed: forms.rows.map((f) => ({ id: f.id, form: f.form, key: f.key, at: f.at })),
       settings: { approve: st.approve, window: st.window, minHours: st.minHours, types: st.types, days: st.days }, practice: { name: pr.dba, phone: pr.phone, addr: pr.addr },
@@ -229,13 +235,14 @@ export async function portalRoutes(app: FastifyInstance) {
 
   app.put('/api/portal/profile', pat, async (req) => {
     const { pid, p, actor } = req.portal!;
-    const b = z.object({ phone: z.string().trim().regex(/^[\d\s()+.-]{0,20}$/), addr: txt(200), payer: z.string().max(80), member: z.string().trim().max(40).regex(/^[\w-]*$/) }).parse(req.body);
+    const b0 = z.object({ phone: z.string().trim().regex(/^[\d\s()+.-]{0,20}$/), addr: txt(200), addrParts: AddrParts.optional(), payer: z.string().max(80), member: z.string().trim().max(40).regex(/^[\w-]*$/) }).parse(req.body);
+    const b = { ...b0, addr: b0.addrParts ? composeAddr(b0.addrParts) : b0.addr };
     if (!PAYERS.includes(b.payer)) throw new HttpError(400, 'Choose your insurance from the list');
     if (b.payer !== 'Self-pay' && !b.member) throw new HttpError(400, 'Enter your member ID');
     return tx(async (c) => {
       const ch = [b.phone !== p.phone && 'phone', b.addr !== p.addr && 'address', b.payer !== p.payer && `insurance → ${b.payer}`, b.member !== p.member && 'member ID'].filter(Boolean) as string[];
       if (!ch.length) return { ok: true, changed: [] };
-      await c.query('UPDATE patients SET phone=$2, addr=$3, payer=$4, member=$5, version=version+1, updated_at=now() WHERE id=$1', [pid, b.phone, b.addr, b.payer, b.member]);
+      await c.query('UPDATE patients SET phone=$2, addr=$3, payer=$4, member=$5, addr_parts=coalesce($6, addr_parts), version=version+1, updated_at=now() WHERE id=$1', [pid, b.phone, b.addr, b.payer, b.member, b.addrParts ?? null]);
       if (b.payer !== p.payer || b.member !== p.member) await addTask(c, 'Insurance update', pid, 'Patient updated in portal: ' + ch.join(', ') + ' — verify eligibility');
       await audit(c, actor, 'Portal profile updated', ch.join(', '), pid);
       return { ok: true, changed: ch };

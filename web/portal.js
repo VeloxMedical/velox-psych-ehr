@@ -2,6 +2,7 @@
 import { ASSESS, APPT, apptRef, formByKey, formRef, fmtD, fmtT, today, setTimeZone } from '/shared/psych.js';
 import { $, $$, esc, opt, api, toast, modal, closeM, showErrors, copyText, sigInit, shrinkImg, setSignedOut } from './js/ui.js';
 import { formOpen, formSave, assessOpen, assessScore, assessSave } from './js/forms.js';
+import { addrFields, readAddr, addrProblems, partsOf, composeAddr, initAddressLookup } from './js/address.js';
 
 const S = { stage: 'login', view: 'home', cfg: null, me: null, pb: {}, avail: null, card: {}, msg: '', err: '' };
 setSignedOut((msg) => { const was = !!S.me; S.me = null; S.stage = 'login'; if (was) S.err = msg || 'Please sign in again.'; render(); });
@@ -68,7 +69,7 @@ function pMsgs(m) {
 }
 function pProfile(m) {
   const p = m.patient;
-  return `<h1>Profile</h1><div class="pcard"><h2>Contact</h2><div class="fgrid"><label class="fl"><span>Phone</span><input id="pp_phone" type="tel" value="${esc(p.phone)}"></label><label class="fl"><span>Home address</span><input id="pp_addr" type="text" value="${esc(p.addr || '')}"></label></div><p class="note-s">Email: ${esc(p.email || '—')} (call the clinic to change your sign-in email)</p></div>
+  return `<h1>Profile</h1><div class="pcard"><h2>Contact</h2><div class="fgrid"><label class="fl"><span>Phone</span><input id="pp_phone" type="tel" value="${esc(p.phone)}"></label></div>${addrFields('pa', partsOf(p))}<div id="pp_err"></div><p class="note-s">Email: ${esc(p.email || '—')} (call the clinic to change your sign-in email)</p></div>
   <div class="pcard"><h2>Insurance</h2><div class="fgrid"><label class="fl"><span>Health plan</span><select id="pp_payer">${opt(S.cfg.payers, p.payer)}</select></label><label class="fl"><span>Member ID</span><input id="pp_mem" type="text" value="${esc(p.member)}"></label></div>
   <div class="fgrid" style="margin-top:12px">${['front', 'back'].map((k) => `<div class="fl"><span>Insurance card — ${k} ${p['card' + (k === 'front' ? 'Front' : 'Back')] ? '<span class="tag ok">On file</span>' : ''}</span><input type="file" accept="image/*" data-card="${k}">${S.card[k] ? '<span class="note-s">Ready to upload — select Save changes</span>' : ''}</div>`).join('')}</div></div>
   <button class="btn p" data-a="pSaveProfile">Save changes</button>
@@ -109,8 +110,9 @@ const A = {
   pCancelGo: async (el) => { await api('POST', `/api/portal/appointments/${el.dataset.id}/cancel`, {}); closeM(); await load(); render(); toast('Appointment cancelled'); },
   pSend: async () => { const t = $('#pm_txt').value.trim(); if (!t) return; await api('POST', '/api/portal/messages', { text: t }); await load(); render(); toast('Message sent'); },
   pSaveProfile: async () => {
-    const v = (k) => $('#pp_' + k).value.trim();
-    await api('PUT', '/api/portal/profile', { phone: v('phone'), addr: v('addr'), payer: v('payer'), member: v('mem') });
+    const v = (k) => $('#pp_' + k).value.trim(), ad = readAddr('pa'), ap = addrProblems(ad, false);
+    if (ap.length) { showErrors($('#pp_err'), ap, 'Check your address'); return; }
+    await api('PUT', '/api/portal/profile', { phone: v('phone'), addr: ad ? composeAddr(ad) : '', addrParts: ad ?? undefined, payer: v('payer'), member: v('mem') });
     for (const [side, dataUrl] of Object.entries(S.card)) await api('POST', '/api/portal/card', { side, dataUrl });
     S.card = {}; await load(); render(); toast('Saved');
   },
@@ -150,7 +152,7 @@ let lastAct = Date.now();
 setInterval(() => { if (S.me && S.cfg && Date.now() - lastAct > S.cfg.idleMinutes * 60_000) { A.logout().then(() => { S.msg = ''; S.err = `You were signed out after ${S.cfg.idleMinutes} minutes of inactivity.`; render(); }); } }, 15_000);
 
 (async () => {
-  try { S.cfg = await api('GET', '/api/portal/config'); } catch (e) { $('#portal').innerHTML = `<div class="auth" style="position:static;min-height:100vh"><div class="authcard">${LOGO_F}<p>${esc(e.message)}</p></div></div>`; return; }
+  try { S.cfg = await api('GET', '/api/portal/config'); initAddressLookup('/api/portal/address/suggest', !!S.cfg.addressLookup); } catch (e) { $('#portal').innerHTML = `<div class="auth" style="position:static;min-height:100vh"><div class="authcard">${LOGO_F}<p>${esc(e.message)}</p></div></div>`; return; }
   try { await load(); } catch { S.me = null; S.err = ''; }
   render();
 })();

@@ -203,6 +203,25 @@ d('psychiatric EHR workflows', () => {
     expect((await md('GET', `/api/files/${up.body.id}`)).status).toBe(200);
   });
 
+  it('addresses: lookup, structured parts with unit and C/O, one-line address kept for prescriptions', async () => {
+    const sh = await import('../../shared/psych.js');
+    expect(sh.composeAddr({ line1: '1200 Main St', unit: '4B', line2: 'C/O Jane Doe', city: 'Houston', state: 'tx', zip: '77002' })).toBe('1200 Main St # 4B, C/O Jane Doe, Houston, TX 77002');
+    expect(sh.composeAddr({ line1: '1200 Main St', unit: 'Suite 210', line2: '', city: 'Houston', state: 'TX', zip: '77002' })).toBe('1200 Main St Suite 210, Houston, TX 77002');
+    expect(sh.splitAddr('1200 Main St Apt 4, C/O Jane Doe, Houston, TX 77002')).toMatchObject({ line1: '1200 Main St', unit: 'Apt 4', line2: 'C/O Jane Doe', city: 'Houston', state: 'TX', zip: '77002' });
+    expect((await md('GET', '/api/me')).body.addressLookup).toBe(true);
+    const hits = (await front('GET', '/api/address/suggest?q=13625%20Beech')).body;
+    expect(hits[0]).toMatchObject({ line1: '13625 Beechnut St', city: 'Houston', state: 'TX', zip: '77083' });
+    expect((await front('GET', '/api/address/suggest?q=ab')).body).toEqual([]);
+    const pt = (await front('GET', `/api/patients/${pid.Priya}`)).body.patient;
+    const parts = { line1: '13625 Beechnut St', unit: 'Suite C', line2: 'C/O Velox', city: 'Houston', state: 'TX', zip: '77083', verified: true };
+    const r = await front('PUT', `/api/patients/${pid.Priya}`, { ...pt, addrParts: parts, addr: 'ignored', prescriber: pt.prescriber || null, therapist: pt.therapist || null });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.patient.addr).toBe('13625 Beechnut St Suite C, C/O Velox, Houston, TX 77083');
+    expect(r.body.patient.addrParts).toMatchObject({ unit: 'Suite C', line2: 'C/O Velox', verified: true });
+    const bad = await front('PUT', `/api/patients/${pid.Priya}`, { ...r.body.patient, addrParts: { ...parts, zip: '7708' }, prescriber: pt.prescriber || null, therapist: pt.therapist || null });
+    expect(bad.status).toBe(400);
+  });
+
   it('schedules with conflict detection and status transitions', async () => {
     const day = (await import('../../shared/psych.js')).addDays(10);
     const b = { pid: pid.Aiden, date: day, time: '09:00', type: 'Medication management', mode: 'In person', prov: D.np };

@@ -51,3 +51,10 @@ export function clinicTimeMs(date: string, time: string, tz: string) {
 export async function addTask(c: pg.PoolClient, type: string, pid: string | null, text: string, data: Record<string, unknown> = {}, who = '') {
   await c.query('INSERT INTO tasks(type,patient_id,who,text,data) VALUES ($1,$2,$3,$4,$5)', [type, pid, who, text.slice(0, 500), data]);
 }
+
+/** Structured postal address from the address form (street, Apt/Suite/Unit, line 2 such as C/O, city, state, ZIP). */
+export const AddrParts = z.object({
+  line1: z.string().trim().max(120), unit: z.string().trim().max(30).default(''), line2: z.string().trim().max(120).default(''),
+  city: z.string().trim().max(60), state: z.string().trim().toUpperCase().regex(/^([A-Z]{2})?$/, 'State: 2 letters'), zip: z.string().trim().regex(/^(\d{5}(-?\d{4})?)?$/, 'ZIP: 5 digits (or ZIP+4)'),
+  verified: z.boolean().default(false),
+});

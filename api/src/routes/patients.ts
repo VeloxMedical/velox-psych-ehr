@@ -7,8 +7,8 @@ import { requireRole, requireUser } from '../auth.js';
 import { loadChart, can, balanceOf } from '../chart.js';
 import { saveDataUrl, readFileById } from '../storage.js';
 import { startLists } from '../meds.js';
-import { PAYERS, LANGS, addDays, today, DOC_CATS } from '../../../shared/psych.js';
-import { ymd, txt, uuid, Pid, Id, lockPatient, label } from './common.js';
+import { PAYERS, LANGS, addDays, today, DOC_CATS, composeAddr } from '../../../shared/psych.js';
+import { ymd, txt, uuid, Pid, Id, lockPatient, label, AddrParts } from './common.js';
 
 const STAFF = ['MD', 'NP', 'THER', 'FRONT', 'BILL'] as const;
 const EDITORS = ['MD', 'NP', 'THER', 'FRONT'] as const;
@@ -17,7 +17,7 @@ const Demo = z.object({
   first: z.string().trim().min(1, 'First name is required').max(60), last: z.string().trim().min(1, 'Last name is required').max(60),
   dob: ymd.refine((d) => d <= today() && d >= '1900-01-01', 'Date of birth is not valid'), sex: z.enum(['Female', 'Male', 'Other', 'Unknown']).default('Unknown'),
   pron: txt(30), phone: z.string().trim().max(20).regex(/^[\d\s()+.-]*$/, 'Phone number has invalid characters').default(''), email: z.union([z.literal(''), z.string().trim().email().max(120)]).default(''),
-  addr: txt(200), lang: z.string().trim().max(40).default('English'), payer: z.string().trim().max(80).default('Self-pay'), member: z.string().trim().max(40).regex(/^[\w-]*$/, 'Member ID: letters, digits and dashes only').default(''),
+  addr: txt(200), addrParts: AddrParts.nullable().optional(), lang: z.string().trim().max(40).default('English'), payer: z.string().trim().max(80).default('Self-pay'), member: z.string().trim().max(40).regex(/^[\w-]*$/, 'Member ID: letters, digits and dashes only').default(''),
   allergy: txt(300), meds: txt(2000), prescriber: uuid.nullable().default(null), therapist: uuid.nullable().default(null), part2: z.boolean().default(false),
 });
 const RO_PAYERS = new Set(PAYERS);
@@ -57,9 +57,9 @@ export async function patientRoutes(app: FastifyInstance) {
       if (dup.rowCount && !(req.body as any).confirmDuplicate) throw new HttpError(409, `A patient with this name and date of birth already exists (MRN ${dup.rows[0].mrn}).`, { duplicate: dup.rows[0].mrn });
       const mrn = 'VPM-' + (await c.query("SELECT nextval('mrn_seq') n")).rows[0].n;
       const r = await c.query(
-        `INSERT INTO patients(mrn,first_name,last_name,dob,sex,pronouns,phone,email,addr,lang,payer,member,allergy,prescriber,therapist,part2,created_by,med_list)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,true) RETURNING *`,
-        [mrn, b.first, b.last, b.dob, b.sex, b.pron, b.phone, b.email, b.addr, LANGS.includes(b.lang) ? b.lang : 'Other', b.payer, b.member, '', b.prescriber, b.therapist, b.part2, req.user!.id]);
+        `INSERT INTO patients(mrn,first_name,last_name,dob,sex,pronouns,phone,email,addr,lang,payer,member,allergy,prescriber,therapist,part2,created_by,med_list,addr_parts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,true,$18) RETURNING *`,
+        [mrn, b.first, b.last, b.dob, b.sex, b.pron, b.phone, b.email, b.addrParts ? composeAddr(b.addrParts) : b.addr, LANGS.includes(b.lang) ? b.lang : 'Other', b.payer, b.member, '', b.prescriber, b.therapist, b.part2, req.user!.id, b.addrParts ?? null]);
       const p = r.rows[0];
       await startLists(c, p.id, b.allergy, b.meds, 'admission', req.user!.id);
       await audit(c, req.actor, 'Patient registered', label(p), p.id);
@@ -86,8 +86,8 @@ export async function patientRoutes(app: FastifyInstance) {
       await checkClinicians(c, b);
       if (old.part2 && !b.part2 && !can.clinical(req.user)) throw new HttpError(403, 'Only clinicians can remove the 42 CFR Part 2 flag');
       await bumpPatient(c, pid, b.version);
-      await c.query(`UPDATE patients SET first_name=$2,last_name=$3,dob=$4,sex=$5,pronouns=$6,phone=$7,email=$8,addr=$9,lang=$10,payer=$11,member=$12,prescriber=$13,therapist=$14,part2=$15,status=$16 WHERE id=$1`,
-        [pid, b.first, b.last, b.dob, b.sex, b.pron, b.phone, b.email, b.addr, b.lang, b.payer, b.member, b.prescriber, b.therapist, b.part2, b.status]);
+      await c.query(`UPDATE patients SET first_name=$2,last_name=$3,dob=$4,sex=$5,pronouns=$6,phone=$7,email=$8,addr=$9,lang=$10,payer=$11,member=$12,prescriber=$13,therapist=$14,part2=$15,status=$16,addr_parts=$17 WHERE id=$1`,
+        [pid, b.first, b.last, b.dob, b.sex, b.pron, b.phone, b.email, b.addrParts ? composeAddr(b.addrParts) : b.addr, b.lang, b.payer, b.member, b.prescriber, b.therapist, b.part2, b.status, b.addrParts ?? null]);
       const changed = (['first_name', 'last_name', 'dob', 'payer', 'member', 'status', 'part2'] as const).filter((k) => String(old[k]) !== String(({ first_name: b.first, last_name: b.last, dob: b.dob, payer: b.payer, member: b.member, status: b.status, part2: b.part2 } as any)[k]));
       await audit(c, req.actor, 'Demographics updated', changed.length ? 'Changed: ' + changed.join(', ') : '', pid);
       return loadChart(c, pid, req.user!);

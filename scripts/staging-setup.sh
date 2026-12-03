@@ -34,6 +34,7 @@ put_secret() { # name, value-file (ARM control plane, so it works with the vault
 
 infra() {
   local first=false st=false sp="${SPEECH:-false}" plan img params out
+  local maps; maps=$(az webapp config appsettings list -g "$RG" -n "$PROD_APP" --query "[?name=='MAPS_CLIENT_ID'].value | [0]" -o tsv 2>/dev/null || true); [ "$maps" = "None" ] && maps=""
   # First run = the staging app doesn't exist yet. Until then nothing depends on the stg-* secrets,
   # so they are (re)generated; afterwards they're kept, so sessions and authenticators survive.
   az webapp show -g "$RG" -n "$STG_APP" -o none 2>/dev/null || first=true
@@ -87,15 +88,15 @@ infra() {
     if $first; then
       jq -n --arg p "$PREFIX" --arg e "$PROD_ENV" --arg o "https://$STG_HOST" --arg i "$img" \
         --arg db "$(openssl rand -base64 30 | tr -d '/+=')" --arg sk "$(openssl rand -base64 32)" --arg t "$token" \
-        --argjson st "$st" --argjson sp "$sp" --arg plan "$plan" --arg sku "$sku" --arg tier "$tier" --argjson idle "${SESSION_IDLE_MINUTES:-30}" --argjson maxh "${SESSION_MAX_HOURS:-12}" \
+        --argjson st "$st" --argjson sp "$sp" --arg plan "$plan" --arg sku "$sku" --arg tier "$tier" --argjson idle "${SESSION_IDLE_MINUTES:-30}" --argjson maxh "${SESSION_MAX_HOURS:-12}" --arg maps "$maps" \
         '{dbSku:{value:$sku},dbTier:{value:$tier},prefix:{value:$p},prodEnv:{value:$e},appOrigin:{value:$o},imageRef:{value:$i},firstRun:{value:true},
           dbAdminPassword:{value:$db},sessionKey:{value:$sk},setupToken:{value:$t},
-          stediTestEnabled:{value:$st},speechEnabled:{value:$sp},planName:{value:$plan},sessionIdleMinutes:{value:$idle},sessionMaxHours:{value:$maxh}}' > "$params"
+          stediTestEnabled:{value:$st},speechEnabled:{value:$sp},planName:{value:$plan},sessionIdleMinutes:{value:$idle},sessionMaxHours:{value:$maxh},mapsClientId:{value:$maps}}' > "$params"
     else
       jq -n --arg p "$PREFIX" --arg e "$PROD_ENV" --arg o "https://$STG_HOST" --arg i "$img" \
-        --argjson st "$st" --argjson sp "$sp" --arg plan "$plan" --arg sku "$sku" --arg tier "$tier" --argjson idle "${SESSION_IDLE_MINUTES:-30}" --argjson maxh "${SESSION_MAX_HOURS:-12}" \
+        --argjson st "$st" --argjson sp "$sp" --arg plan "$plan" --arg sku "$sku" --arg tier "$tier" --argjson idle "${SESSION_IDLE_MINUTES:-30}" --argjson maxh "${SESSION_MAX_HOURS:-12}" --arg maps "$maps" \
         '{dbSku:{value:$sku},dbTier:{value:$tier},prefix:{value:$p},prodEnv:{value:$e},appOrigin:{value:$o},imageRef:{value:$i},firstRun:{value:false},
-          stediTestEnabled:{value:$st},speechEnabled:{value:$sp},planName:{value:$plan},sessionIdleMinutes:{value:$idle},sessionMaxHours:{value:$maxh}}' > "$params"
+          stediTestEnabled:{value:$st},speechEnabled:{value:$sp},planName:{value:$plan},sessionIdleMinutes:{value:$idle},sessionMaxHours:{value:$maxh},mapsClientId:{value:$maps}}' > "$params"
     fi
     if out=$(az deployment group create -g "$RG" -n "pehr-stg-$(date +%Y%m%d%H%M%S)" -f infra/staging.bicep \
         -p @"$params" --query properties.outputs -o json 2>"$errf"); then

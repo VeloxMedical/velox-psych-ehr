@@ -45,6 +45,8 @@ param aiModel string = 'claude-sonnet-5-5'
 
 @description('Create an Azure AI Speech resource for live session transcription (covered by the Microsoft BAA).')
 param speechEnabled bool = false
+@description('Azure Maps account unique ID for address lookup (scripts/maps-setup.sh). Empty = addresses are typed by hand.')
+param mapsClientId string = ''
 
 @description('Patient portal on or off.')
 param portalEnabled bool = true
@@ -419,6 +421,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'STEDI_WEBHOOK_SECRET', value: kvRef(names.kv, 'stedi-webhook-secret') }
       ] : [], aiProvider == 'anthropic' ? [
         { name: 'ANTHROPIC_API_KEY', value: kvRef(names.kv, 'anthropic-api-key') }
+      ] : [], !empty(mapsClientId) ? [
+        { name: 'MAPS_CLIENT_ID', value: mapsClientId }
       ] : [], speechEnabled ? [
         { name: 'SPEECH_REGION', value: location }
         { name: 'SPEECH_KEY', value: kvRef(names.kv, 'speech-key') }

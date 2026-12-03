@@ -45,6 +45,8 @@ param stediTestEnabled bool = false
 
 @description('True to let staging use production\'s Azure AI Speech key (speech-key) for live transcription demos.')
 param speechEnabled bool = false
+@description('Azure Maps account unique ID for address lookup (scripts/maps-setup.sh). Empty = addresses are typed by hand.')
+param mapsClientId string = ''
 
 @description('App Service plan production runs on, if it is not <prefix>-<env>-plan (for example a shared WEHR plan).')
 param planName string = ''
@@ -184,6 +186,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'PORTAL_ENABLED', value: 'true' }
       ], stediTestEnabled ? [
         { name: 'STEDI_API_KEY', value: kvRef(kv.name, 'stg-stedi-api-key') }
+      ] : [], !empty(mapsClientId) ? [
+        { name: 'MAPS_CLIENT_ID', value: mapsClientId }
       ] : [], speechEnabled ? [
         { name: 'SPEECH_REGION', value: location }
         { name: 'SPEECH_KEY', value: kvRef(kv.name, 'speech-key') }

@@ -42,10 +42,11 @@ if [ -z "${IMAGE_TAG:-}" ]; then
   CUR=$(az webapp config show -g "$RG" -n "$APPN" --query linuxFxVersion -o tsv 2>/dev/null | sed 's/^DOCKER|//' || true)
 fi
 [ -n "$CUR" ] && echo "Keeping the running image: $CUR"
+MAPS_ID="${MAPS_CLIENT_ID:-$(az webapp config appsettings list -g "$RG" -n "$APPN" --query "[?name=='MAPS_CLIENT_ID'].value | [0]" -o tsv 2>/dev/null || true)}"
 OUT=$(az deployment group create -g "$RG" -n "pehr-$(date +%Y%m%d%H%M)" -f infra/main.bicep \
   -p prefix="$PREFIX" env="$ENVN" authMode="$AUTH_MODE" "${ENTRA_ARGS[@]}" "${INT_ARGS[@]}" \
      dbAdminPassword="$DB_ADMIN_PASSWORD" sessionKey="$SESSION_KEY" imageTag="${IMAGE_TAG:-latest}" ${CUR:+imageRef=$CUR} ${SESSION_IDLE_MINUTES:+sessionIdleMinutes=$SESSION_IDLE_MINUTES} ${SESSION_MAX_HOURS:+sessionMaxHours=$SESSION_MAX_HOURS} \
-     ${APP_ORIGIN:+appOrigin=$APP_ORIGIN} ${APP_SKU:+appSku=$APP_SKU} ${DB_GEO:+dbGeoBackup=$DB_GEO} \
+     ${APP_ORIGIN:+appOrigin=$APP_ORIGIN} ${APP_SKU:+appSku=$APP_SKU} ${MAPS_ID:+mapsClientId=$MAPS_ID} ${DB_GEO:+dbGeoBackup=$DB_GEO} \
   --query properties.outputs -o json)
 ACR=$(jq -r .acrName.value <<<"$OUT"); APP=$(jq -r .appName.value <<<"$OUT")
 if [ -n "$CUR" ]; then

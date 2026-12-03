@@ -75,6 +75,7 @@
   <a href="#telehealth-setup">Telehealth set-up (Doxy.me)</a>
   <a href="#admin-erx">e-Prescribing set-up</a>
   <a href="#admin-fax">Fax.Plus set-up</a>
+  <a href="#admin-maps">Address lookup</a>
   <a href="#admin-stedi">Clearinghouse settings</a>
   <a href="#admin-demo">Demo data and go-live</a>
   <a href="#audit-log">Audit log</a>
@@ -224,6 +225,14 @@
 <h2>Finding and adding patients</h2>
 <p><b>Patients</b> searches by name, MRN, phone or date of birth. <b>New patient intake</b> asks for demographics, payer and member ID, care team, allergies and current medications, then opens the intake packet (required consents) and the intake screenings (PHQ-9, GAD-7, C-SSRS, AUDIT-C). A possible duplicate (same name and date of birth) is flagged before a second chart is created.</p>
 <p>A new-patient request from the portal arrives in the Inbox; <b>Create patient</b> fills the form from the request.</p>
+<h3 id="addresses">Entering an address</h3>
+<p>Start typing the house number and street in <b>Street address</b>. After a few characters, matching US addresses appear below the box. Pick one with the mouse, or with the arrow keys and Enter, and City, State and ZIP fill in for you. The cursor then moves to <b>Apt / Suite / Unit</b>.</p>
+<ul>
+<li><b>Apt / Suite / Unit</b>: type the unit yourself (for example Apt 4B or Suite 210). A plain number such as 12 prints as "# 12".</li>
+<li><b>Address line 2</b>: anything else the post office needs, such as C/O a family member, a building name or a PO box.</li>
+<li>If the address isn't listed (new construction, a rural route, a shelter), choose <b>Keep what I typed</b> or just keep typing. Every box stays free text, so the lookup never blocks you.</li>
+</ul>
+<p>The address prints on one line on prescriptions, letters and claims, for example: 1200 Main St Apt 4B, C/O Jane Doe, Houston, TX 77002. Lookup works the same in the patient portal profile, on pharmacy and practice addresses, and on the telehealth "patient location" box.</p>
 </section>
 
 <section id="chart">
@@ -575,6 +584,12 @@
 <section id="admin-fax">
 <h2>Fax.Plus set-up</h2>
 <p>Admin → Faxed prescriptions → <b>Connection</b>: mode (off, practice, test or live), the Fax.Plus access token, the sending number and, for test mode, the test number. Practice mode records faxes without sending; test mode sends only to the test number and isn’t available on the live site. <b>Add pharmacy</b> keeps the pharmacy list (fax number entered twice).</p>
+</section>
+
+<section id="admin-maps">
+<h2>Address lookup</h2>
+<p>Address suggestions come from Azure Maps, which Microsoft's HIPAA business associate agreement covers. The app signs in with its own Azure identity, so there are no keys to store or rotate. Only the typed street text is sent, never a patient name. The free tier covers 5,000 lookups a month; a lookup runs after a short pause in typing and is limited to 60 a minute per user.</p>
+<p>It is turned on once with <code>scripts/maps-setup.sh</code>. Until then, and whenever the lookup service can't be reached, the address boxes work as plain free text.</p>
 </section>
 
 <section id="admin-stedi">
