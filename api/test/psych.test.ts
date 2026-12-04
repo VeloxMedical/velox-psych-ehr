@@ -225,6 +225,11 @@ d('psychiatric EHR workflows', () => {
     expect(R[5].status).toBe('error');
     expect(R[6]).toMatchObject({ status: 'ready', dob: '1992-03-09', payer: 'Self-pay', member: '' });
     expect(R[6].warnings.join(' ')).toMatch(/Acme Health.*Self-pay/); expect(R[6].warnings.join(' ')).toMatch(/Nobody Known/); expect(R[6].warnings.join(' ')).toMatch(/isn't booked/);
+    expect(pv.body.unknownClinicians).toEqual([{ key: 'nobody known', name: 'Nobody Known', rows: 1 }]);
+    const npId = pv.body.clinicians.find((u: any) => u.role === 'NP').id;
+    const mp = await admin('POST', '/api/admin/import/therapynotes/preview', { ...body, map: { 'nobody known': npId } });
+    expect(mp.body.unknownClinicians).toEqual([]);
+    expect(mp.body.rows.find((r: any) => r.row === 6).prescriber).toBe('Grace Ellis (demo)');
     expect((await admin('POST', '/api/admin/import/therapynotes', { ...body, rows: [2, 4] })).status).toBe(400);
     const go = await admin('POST', '/api/admin/import/therapynotes', { ...body, rows: [2, 6] });
     expect(go.status, JSON.stringify(go.body)).toBe(200);

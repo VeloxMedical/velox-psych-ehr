@@ -1,8 +1,9 @@
 /* Admin → Import patients from TherapyNotes. Preview first; nothing is saved until "Import". */
 import { $, esc, tag, api, toast } from './ui.js';
 
-const I = { file: null, status: 'Active', rows: null, pick: new Set(), busy: false, result: null, err: '', filter: 'all' };
-const reset = () => Object.assign(I, { rows: null, pick: new Set(), result: null, err: '' });
+const I = { file: null, status: 'Active', rows: null, pick: new Set(), busy: false, result: null, err: '', filter: 'all', map: {}, names: new Map(), clin: [] };
+const reset = () => Object.assign(I, { rows: null, pick: new Set(), result: null, err: '', map: {}, names: new Map(), clin: [] });
+const ROLE = { MD: 'Psychiatrist', NP: 'Psychiatric NP', THER: 'Therapist' };
 const fmtDob = (d) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : '');
 const STAT = { ready: ['Ready', 'ok'], duplicate: ['Possible duplicate', 'wn'], error: ['Can’t import', 'rk'] };
 
@@ -24,7 +25,11 @@ function body() {
   if (!R) return head;
   const shown = R.filter((r) => I.filter === 'all' || r.status === I.filter || (I.filter === 'warn' && r.warnings.length));
   const picked = R.filter((r) => I.pick.has(r.row)).length;
-  return head + `<div class="row" style="margin:12px 0 6px;flex-wrap:wrap;gap:8px"><b>${R.length} rows</b>${tag(`${n('ready')} ready`, 'ok')}${n('duplicate') ? tag(`${n('duplicate')} possible duplicates`, 'wn') : ''}${n('error') ? tag(`${n('error')} can’t import`, 'rk') : ''}${R.some((r) => r.warnings.length) ? tag(`${R.filter((r) => r.warnings.length).length} with notes`) : ''}
+  const names = [...I.names.entries()];
+  const matchBox = names.length ? `<div class="banner in" style="margin-top:12px;display:block"><b>Match clinicians.</b> These names from TherapyNotes didn't match an active PEHR prescriber or therapist. Pick who each one is; it applies to every row with that name.
+  <table data-nosort style="margin-top:8px"><tbody>${names.map(([k, v]) => `<tr><td style="width:40%">${esc(v.name)} <span class="note-s">(${v.rows} row${v.rows === 1 ? '' : 's'})</span></td><td><select data-impmap="${esc(k)}" aria-label="PEHR user for ${esc(v.name)}"><option value="">Leave blank</option>${I.clin.map((u) => `<option value="${u.id}" ${I.map[k] === u.id ? 'selected' : ''}>${esc(u.name)} · ${ROLE[u.role] || u.role}</option>`).join('')}</select>${I.map[k] ? ' ' + tag('Matched', 'ok') : ''}</td></tr>`).join('')}</tbody></table>
+  ${!I.clin.length ? '<div class="msg r">No active prescribers or therapists are set up on this site. Add them under Users first, then choose Preview again.</div>' : ''}</div>` : '';
+  return head + matchBox + `<div class="row" style="margin:12px 0 6px;flex-wrap:wrap;gap:8px"><b>${R.length} rows</b>${tag(`${n('ready')} ready`, 'ok')}${n('duplicate') ? tag(`${n('duplicate')} possible duplicates`, 'wn') : ''}${n('error') ? tag(`${n('error')} can’t import`, 'rk') : ''}${R.some((r) => r.warnings.length) ? tag(`${R.filter((r) => r.warnings.length).length} with notes`) : ''}
   <span class="sp"></span><label class="fl" style="flex-direction:row;align-items:center;gap:6px"><span>Show</span><select id="imp_filter">${[['all', 'All rows'], ['ready', 'Ready'], ['duplicate', 'Possible duplicates'], ['error', 'Can’t import'], ['warn', 'With notes']].map(([k, l]) => `<option value="${k}" ${I.filter === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
   <div class="scroll" style="max-height:520px"><table class="stack imp"><thead><tr><th data-nosort><input type="checkbox" id="imp_all" aria-label="Select all ready rows" ${picked && picked === R.filter((r) => r.status === 'ready').length ? 'checked' : ''}></th><th>Row</th><th>Status</th><th>Patient</th><th>DOB</th><th>Payer</th><th>Phone</th><th>Address</th><th>Care team</th><th>Notes</th></tr></thead>
   <tbody>${shown.map((r) => `<tr><td><input type="checkbox" data-improw="${r.row}" aria-label="Import row ${r.row}" ${I.pick.has(r.row) ? 'checked' : ''} ${r.status === 'error' ? 'disabled' : ''}></td><td>${r.row}</td><td>${tag(...STAT[r.status])}</td><td><b>${esc(r.name)}</b></td><td data-sort="${esc(r.dob)}">${fmtDob(r.dob)}</td><td>${esc(r.payer)}${r.member ? `<div class="note-s">${esc(r.member)}</div>` : ''}</td><td>${esc(r.phone)}</td><td>${esc(r.addr)}</td><td>${r.prescriber ? esc(r.prescriber) : ''}${r.therapist ? `<div class="note-s">${esc(r.therapist)}</div>` : ''}</td>
@@ -35,13 +40,17 @@ function body() {
 const draw = () => { const c = $('#impCard'); if (c) c.innerHTML = body(); };
 
 async function send(path, extra = {}) {
-  return api('POST', path, { fileName: I.file.name, dataUrl: I.file.dataUrl, status: I.status, ...extra });
+  return api('POST', path, { fileName: I.file.name, dataUrl: I.file.dataUrl, status: I.status, map: I.map, ...extra });
 }
 async function preview() {
   I.busy = true; I.err = ''; draw();
   try {
     const r = await send('/api/admin/import/therapynotes/preview');
-    I.rows = r.rows; I.pick = new Set(r.rows.filter((x) => x.status === 'ready').map((x) => x.row)); I.filter = 'all';
+    const first = !I.rows, prev = I.pick;
+    I.rows = r.rows; I.clin = r.clinicians || [];
+    for (const u of r.unknownClinicians || []) I.names.set(u.key, { name: u.name, rows: u.rows });
+    I.pick = new Set(r.rows.filter((x) => (first ? x.status === 'ready' : prev.has(x.row) && x.status !== 'error')).map((x) => x.row));
+    if (first) I.filter = 'all';
     if (!r.rows.length) I.err = 'The file has headings but no patients.';
   } catch (e) { I.err = e.message; I.rows = null; }
   I.busy = false; draw();
@@ -72,7 +81,8 @@ export function initImport() {
       rd.onload = () => { I.file = { name: f.name, dataUrl: String(rd.result) }; draw(); };
       rd.onerror = () => { I.err = 'The file could not be read.'; draw(); };
       rd.readAsDataURL(f);
-    } else if (t.id === 'imp_status') { I.status = t.value; draw(); }
+    } else if (t.dataset.impmap !== undefined) { if (t.value) I.map[t.dataset.impmap] = t.value; else delete I.map[t.dataset.impmap]; preview(); }
+    else if (t.id === 'imp_status') { I.status = t.value; draw(); }
     else if (t.id === 'imp_filter') { I.filter = t.value; draw(); }
     else if (t.id === 'imp_all') { I.pick = new Set(t.checked ? I.rows.filter((r) => r.status === 'ready').map((r) => r.row) : []); draw(); }
     else if (t.dataset.improw) { const n = +t.dataset.improw; t.checked ? I.pick.add(n) : I.pick.delete(n); draw(); }

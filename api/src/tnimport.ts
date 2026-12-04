@@ -32,6 +32,7 @@ const REQUIRED = [['last', 'Last Name'], ['first', 'First Name'], ['dob', 'DOB']
 type Raw = Record<string, unknown>;
 export type Clinician = { id: string; name: string; role: string };
 export type Mapped = {
+  unknownClinicians: string[];
   row: number; status: 'ready' | 'duplicate' | 'error'; problems: string[]; warnings: string[]; dupOf?: string;
   data: { first: string; last: string; dob: string; sex: string; pron: string; phone: string; email: string; addr: string; addrParts: any; lang: string; payer: string; member: string; prescriber: string | null; therapist: string | null; ext: Record<string, unknown> };
   view: { name: string; dob: string; payer: string; member: string; phone: string; addr: string; prescriber: string; therapist: string };
@@ -129,9 +130,10 @@ export function splitStreet(line: string): { line1: string; unit: string } {
 const CRED = /\b(md|do|np|aprn|pmhnp|bc|fnp|lcsw|lpc|lmft|lmsw|phd|psyd|lcdc|ncc|associate|intern|dr|mr|mrs|ms)\b\.?/gi;
 const nameTokens = (s: string) => s.replace(CRED, ' ').toLowerCase().split(/[^a-z'-]+/).filter((t) => t.length > 1);
 /** Names in the Clinicians column ("Jane Smith, LPC; Amara Okafor, MD" or "Smith, Jane") → active PEHR users. */
-export function matchClinicians(cell: string, users: Clinician[]): { found: Clinician[]; unknown: string[] } {
+export const nameKey = (s: string) => nameTokens(s).join(' ');
+export function matchClinicians(cell: string, users: Clinician[], map: Record<string, string> = {}): { found: Clinician[]; unknown: string[] } {
   const found: Clinician[] = [], unknown: string[] = [];
-  const hit = (s: string) => { const t = nameTokens(s); if (t.length < 2) return null; return users.find((u) => { const ut = nameTokens(u.name); return t.every((x) => ut.includes(x)); }) || null; };
+  const hit = (s: string) => { const t = nameTokens(s); if (t.length < 2) return null; const m = map[t.join(' ')]; if (m) return users.find((u) => u.id === m) || null; return users.find((u) => { const ut = nameTokens(u.name); return t.every((x) => ut.includes(x)); }) || null; };
   for (const chunk of cell.split(/[;\n|]+/).map((x) => x.trim()).filter(Boolean)) {
     const whole = hit(chunk);
     const parts = chunk.split(',').map((x) => x.trim()).filter((x) => nameTokens(x).length);
@@ -146,7 +148,7 @@ const s = (v: unknown, n = 200) => (v instanceof Date ? v.toISOString().slice(0,
 const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v as object).length)));
 
 /** One TherapyNotes row → a PEHR patient, with problems (row can't be imported) and warnings (imported, but check). */
-export function mapRow(row: number, v: Raw, clinicians: Clinician[]): Mapped {
+export function mapRow(row: number, v: Raw, clinicians: Clinician[], map: Record<string, string> = {}): Mapped {
   const problems: string[] = [], warnings: string[] = [];
   const first = s(v.first, 60), last = s(v.last, 60);
   if (!first) problems.push('First name is missing');
@@ -198,10 +200,10 @@ export function mapRow(row: number, v: Raw, clinicians: Clinician[]): Mapped {
   const otherCoverage = ([['2', 'Secondary'], ['3', 'Tertiary'], ['4', 'Quaternary']] as const).map(([n, rank]) => ({ rank, payer: s(v['payer' + n], 80), id: s(v['id' + n], 60) })).filter((x) => x.payer || x.id);
 
   /* care team */
-  const cl = matchClinicians(s(v.clinicians, 400), clinicians);
+  const cl = matchClinicians(s(v.clinicians, 400), clinicians, map);
   const prescriber = cl.found.find((u) => ['MD', 'NP'].includes(u.role)) || null;
   const therapist = cl.found.find((u) => u.role === 'THER') || cl.found.find((u) => ['MD', 'NP'].includes(u.role) && u !== prescriber) || null;
-  if (cl.unknown.length) warnings.push(`Clinician${cl.unknown.length > 1 ? 's' : ''} not found in PEHR: ${cl.unknown.join(', ')}`);
+  if (cl.unknown.length) warnings.push(`Clinician${cl.unknown.length > 1 ? 's' : ''} not matched to an active PEHR prescriber or therapist: ${cl.unknown.join(', ')}. Match below, or leave blank`);
 
   const langs = s(v.languages, 120), firstLang = langs.split(/[,;/]/)[0].trim();
   const lang = LANGS.find((l) => l.toLowerCase() === firstLang.toLowerCase()) || (firstLang ? 'Other' : 'English');
@@ -218,17 +220,17 @@ export function mapRow(row: number, v: Raw, clinicians: Clinician[]): Mapped {
   if (ext.nextAppt) warnings.push(`Next appointment ${ext.nextAppt} isn't booked; add it to the schedule`);
 
   return {
-    row, status: problems.length ? 'error' : 'ready', problems, warnings,
+    row, status: problems.length ? 'error' : 'ready', problems, warnings, unknownClinicians: cl.unknown,
     data: { first, last, dob, sex, pron: s(v.pronouns, 30), phone, email, addr, addrParts, lang, payer, member, prescriber: prescriber?.id ?? null, therapist: therapist?.id ?? null, ext },
     view: { name: `${last}, ${first}`.replace(/^, |, $/g, ''), dob, payer, member, phone, addr, prescriber: prescriber?.name ?? '', therapist: therapist?.name ?? '' },
   };
 }
 
 /** Read and map a whole file, flagging patients already in PEHR and repeats within the file. */
-export async function analyze(db: Db, buf: Buffer, fileName: string) {
+export async function analyze(db: Db, buf: Buffer, fileName: string, map: Record<string, string> = {}) {
   const { rows } = await readRows(buf, fileName);
   const clinicians = (await db.query("SELECT id, name, role FROM users WHERE active AND role IN ('MD','NP','THER')")).rows as Clinician[];
-  const mapped = rows.map((r) => mapRow(r.row, r.v, clinicians));
+  const mapped = rows.map((r) => mapRow(r.row, r.v, clinicians, map));
   const ok = mapped.filter((m) => m.status !== 'error');
   const existing = ok.length ? (await db.query(
     `SELECT lower(first_name) f, lower(last_name) l, to_char(dob,'YYYY-MM-DD') d, mrn FROM patients
@@ -242,5 +244,7 @@ export async function analyze(db: Db, buf: Buffer, fileName: string) {
     else if (seen.has(k)) { m.status = 'duplicate'; m.dupOf = `Same name and date of birth as row ${seen.get(k)}`; }
     else seen.set(k, m.row);
   }
-  return mapped;
+  const unknown = new Map<string, { name: string; rows: number }>();
+  for (const m of mapped) for (const n of m.unknownClinicians) { const k = nameKey(n), e = unknown.get(k); if (e) e.rows++; else unknown.set(k, { name: n, rows: 1 }); }
+  return { mapped, clinicians, unknown: [...unknown.entries()].map(([key, v]) => ({ key, ...v })) };
 }

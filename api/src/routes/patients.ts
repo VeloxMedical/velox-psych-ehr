@@ -96,20 +96,21 @@ export async function patientRoutes(app: FastifyInstance) {
   });
 
   /* TherapyNotes patient-list import (administrators): preview first, then import the rows chosen */
-  const ImportFile = z.object({ fileName: z.string().trim().min(1).max(200).regex(/\.(xlsx|csv)$/i, 'Choose the .xlsx (or .csv) file exported from TherapyNotes'), dataUrl: z.string().max(11_500_000), status: z.enum(['Active', 'Inactive']).default('Active') });
+  const ImportFile = z.object({ fileName: z.string().trim().min(1).max(200).regex(/\.(xlsx|csv)$/i, 'Choose the .xlsx (or .csv) file exported from TherapyNotes'), dataUrl: z.string().max(11_500_000), status: z.enum(['Active', 'Inactive']).default('Active'), map: z.record(z.string().max(120), uuid).default({}) });
   const fileBuf = (dataUrl: string) => { const i = dataUrl.indexOf(','); const buf = Buffer.from(i >= 0 ? dataUrl.slice(i + 1) : dataUrl, 'base64'); if (!buf.length) throw new HttpError(400, 'The file is empty'); return buf; };
   const importLimits = { preHandler: requireAdmin, bodyLimit: 12 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
   app.post('/api/admin/import/therapynotes/preview', importLimits, async (req) => {
     const b = ImportFile.parse(req.body);
-    const rows = await analyze(pool, fileBuf(b.dataUrl), b.fileName);
+    const { mapped: rows, clinicians, unknown } = await analyze(pool, fileBuf(b.dataUrl), b.fileName, b.map);
     await tx((c) => audit(c, req.actor, 'Patient import previewed', `${SOURCE} · ${rows.length} rows`, null));
-    return { source: SOURCE, rows: rows.map((m) => ({ row: m.row, status: m.status, problems: m.problems, warnings: m.warnings, dupOf: m.dupOf ?? '', ...m.view })) };
+    return { source: SOURCE, rows: rows.map((m) => ({ row: m.row, status: m.status, problems: m.problems, warnings: m.warnings, dupOf: m.dupOf ?? '', ...m.view })),
+      unknownClinicians: unknown, clinicians: clinicians.map((u) => ({ id: u.id, name: u.name, role: u.role })), map: b.map };
   });
   app.post('/api/admin/import/therapynotes', importLimits, async (req) => {
     const b = ImportFile.extend({ rows: z.array(z.number().int().min(2)).min(1, 'Choose at least one patient to import').max(5000) }).parse(req.body);
     const want = new Set(b.rows);
     return tx(async (c) => {
-      const mapped = (await analyze(c, fileBuf(b.dataUrl), b.fileName)).filter((m) => want.has(m.row));
+      const mapped = (await analyze(c, fileBuf(b.dataUrl), b.fileName, b.map)).mapped.filter((m) => want.has(m.row));
       const bad = mapped.filter((m) => m.status === 'error');
       if (bad.length) throw new HttpError(400, `Row ${bad[0].row} can't be imported: ${bad[0].problems.join('; ')}`);
       const done: { row: number; id: string; mrn: string; name: string }[] = [];
