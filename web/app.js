@@ -8,6 +8,7 @@ import {
 import { $, $$, esc, opt, chipsH, tag, fmtTS, api, toast, modal, rawModal, closeM, showErrors, copyText, sigInit } from './js/ui.js';
 import { initSortableTables } from './js/sort.js';
 import { importCard, initImport, extCard } from './js/import.js';
+import { ptPicker, initPtPicker } from './js/ptpick.js';
 import { addrFields, readAddr, addrProblems, partsOf, composeAddr, initAddressLookup } from './js/address.js';
 import { formOpen, formSave, formView, cosignOpen, cosignSave, assessOpen, assessScore, assessSave, FORM, ASM } from './js/forms.js';
 import { meds as medsModule } from './meds.js';
@@ -557,7 +558,7 @@ async function savePatient(patch) {
 }
 function apptModal(a) {
   const edit = !!a, list = S.list || [];
-  modal(edit ? 'Change appointment' : 'New appointment', `<div class="fgrid">${edit ? `<div class="fl"><span>Patient</span><b>${esc(pname(a.patient || P()))}</b></div>` : `<label class="fl"><span class="req">Patient</span><select id="ap_p">${opt(list.map((p) => [p.id, `${p.last}, ${p.first} · ${p.mrn}`]), S.view === 'chart' ? S.pid : '', 'Select…')}</select></label>`}<label class="fl"><span>Date</span><input id="ap_d" type="date" value="${edit ? a.date : S.view === 'schedule' ? S.day : today()}"></label><label class="fl"><span>Time</span><select id="ap_t">${opt(TIMES.map((t) => [t, fmtT(t)]), edit ? a.time : '09:00')}</select></label>
+  modal(edit ? 'Change appointment' : 'New appointment', `<div class="fgrid">${edit ? `<div class="fl"><span>Patient</span><b>${esc(pname(a.patient || P()))}</b></div>` : `<div class="fl"><label class="req" for="ap_p_q">Patient</label>${ptPicker('ap_p', S.view === 'chart' && S.chart?.patient && !list.some((p) => p.id === S.pid) ? [...list, S.chart.patient] : list, S.view === 'chart' ? S.pid : '')}</div>`}<label class="fl"><span>Date</span><input id="ap_d" type="date" value="${edit ? a.date : S.view === 'schedule' ? S.day : today()}"></label><label class="fl"><span>Time</span><select id="ap_t">${opt(TIMES.map((t) => [t, fmtT(t)]), edit ? a.time : '09:00')}</select></label>
   <label class="fl"><span>Visit type</span><select id="ap_ty">${opt(APPT.map((x) => [x[0], `${x[0]} · ${x[2]} min`]), edit ? a.type : 'Medication management')}</select></label><label class="fl"><span>Clinician</span><select id="ap_pv">${opt(clinicians().map((u) => [u.id, uname(u.id)]), edit ? a.prov : S.provFilter || (R().clin ? R().uid : clinicians()[0]?.id))}</select></label><label class="fl"><span>Reason (optional)</span><input id="ap_r" type="text" maxlength="300" value="${esc(edit ? a.reason : '')}"></label></div>
   <div class="fld" style="margin-top:12px"><div class="lab">Mode</div>${chipsH('ap_m', MODES, edit ? a.mode : 'In person', 'radio')}</div><div id="apslots" class="note-s"></div><div id="aperr"></div>`,
   `<button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="apSave" data-id="${edit ? a.id : ''}">${edit ? 'Save' : 'Book'}</button>`);
@@ -872,6 +873,7 @@ setInterval(() => { if (S.me && Date.now() - lastAct > S.me.idleMinutes * 60_000
     S.me = await api('GET', '/api/me'); S.users = S.me.users; setTimeZone(S.me.tz);
     const h = location.hash.slice(1); const v = NAV.find((n) => n[0] === h) ? h : 'dashboard';
     initAddressLookup('/api/address/suggest', !!S.me.addressLookup);
+    initPtPicker(() => S.list || []);
     if (S.me.user?.isAdmin) initImport();
     S.dash = await api('GET', '/api/dashboard').catch(() => null);
     await go(v);

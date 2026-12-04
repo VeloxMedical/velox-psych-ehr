@@ -38,14 +38,14 @@ export async function patientRoutes(app: FastifyInstance) {
     const q = z.object({ q: txt(80), status: z.enum(['Active', 'Inactive', 'All']).default('Active') }).parse(req.query);
     const like = `%${q.q.toLowerCase()}%`;
     const r = await pool.query(
-      `SELECT p.id, p.mrn, p.first_name, p.last_name, p.dob, p.payer, p.risk, p.status, p.part2, p.prescriber, p.therapist, p.is_demo,
+      `SELECT p.id, p.mrn, p.first_name, p.last_name, p.dob, p.phone, p.payer, p.risk, p.status, p.part2, p.prescriber, p.therapist, p.is_demo,
               (SELECT min(a.date || ' ' || a.time) FROM appointments a WHERE a.patient_id = p.id AND a.date >= $3 AND a.status NOT IN ('Cancelled','No-show','Completed')) next_appt,
               (SELECT coalesce(sum(amount),0) FROM ledger l WHERE l.patient_id = p.id) bal
          FROM patients p
         WHERE ($1 = 'All' OR p.status = $1)
-          AND ($2 = '%%' OR lower(p.first_name || ' ' || p.last_name) LIKE $2 OR lower(p.last_name || ', ' || p.first_name) LIKE $2 OR lower(p.mrn) LIKE $2 OR p.phone LIKE $2 OR to_char(p.dob,'YYYY-MM-DD') = $4)
+          AND ($2 = '%%' OR lower(p.first_name || ' ' || p.last_name) LIKE $2 OR lower(p.last_name || ', ' || p.first_name) LIKE $2 OR lower(p.mrn) LIKE $2 OR p.phone LIKE $2 OR (length(regexp_replace($4,'\D','','g')) >= 4 AND regexp_replace(p.phone,'\D','','g') LIKE '%' || regexp_replace($4,'\D','','g') || '%') OR to_char(p.dob,'YYYY-MM-DD') = $4)
         ORDER BY lower(p.last_name), lower(p.first_name) LIMIT 300`, [q.status, like, today(), q.q]);
-    return r.rows.map((p) => ({ id: p.id, mrn: p.mrn, first: p.first_name, last: p.last_name, dob: p.dob, payer: p.payer, risk: p.risk, status: p.status, part2: p.part2, prescriber: p.prescriber, therapist: p.therapist, isDemo: p.is_demo, nextAppt: p.next_appt, bal: Number(p.bal) }));
+    return r.rows.map((p) => ({ id: p.id, mrn: p.mrn, first: p.first_name, last: p.last_name, dob: p.dob, phone: p.phone, payer: p.payer, risk: p.risk, status: p.status, part2: p.part2, prescriber: p.prescriber, therapist: p.therapist, isDemo: p.is_demo, nextAppt: p.next_appt, bal: Number(p.bal) }));
   });
 
   app.post('/api/patients', editors, async (req) => {

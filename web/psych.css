@@ -240,3 +240,7 @@ label.fl{position:relative}
 
 /* TherapyNotes import preview */
 table.imp td{vertical-align:top}table.imp .imp-notes{min-width:220px;max-width:340px}table.imp .imp-notes .msg{margin:0 0 4px;padding:4px 8px}
+
+/* searchable patient picker */
+.ptpick{position:relative}.ptpick-list{position:absolute;z-index:40;left:0;right:0;top:100%;margin:2px 0 0;padding:4px 0;list-style:none;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);max-height:280px;overflow:auto}
+.ptpick-list li{padding:7px 12px;cursor:pointer;display:flex;flex-direction:column;gap:1px}.ptpick-list li span{font-size:12px;color:var(--mute)}.ptpick-list li.on,.ptpick-list li[data-pid]:hover{background:var(--brbg)}.ptpick-list li.none{color:var(--mute);cursor:default}
